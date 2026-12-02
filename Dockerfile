@@ -1,7 +1,7 @@
-﻿# syntax=docker/dockerfile:1
+# syntax=docker/dockerfile:1
 FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
-COPY Directory.Build.props Bookly.slnx ./
+COPY Directory.Build.props .editorconfig Bookly.slnx ./
 COPY src/Bookly.Domain/Bookly.Domain.csproj src/Bookly.Domain/
 COPY src/Bookly.Infrastructure/Bookly.Infrastructure.csproj src/Bookly.Infrastructure/
 COPY src/Bookly.Web/Bookly.Web.csproj src/Bookly.Web/
