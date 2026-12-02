@@ -8,11 +8,11 @@
 
 <header class="nav">
     <div class="container">
-        <a class="brand" href="/"><span class="brand-mark"><Icon Name="logo" Stroke="2" /></span> Bookly</a>
+        <a class="brand" href="/"><span class="brand-mark"><Icon Name="logo" Stroke="2" /></span>Bookly</a>
         <nav class="nav-links" aria-label="Main">
-            <a href="#features">Features</a>
-            <a href="#api">API</a>
-            <a href="/b/nile-dental-clinic">Example page</a>
+            <a href="#how">How it works</a>
+            <a href="#demos">Demos</a>
+            <a href="#engine">Under the hood</a>
         </nav>
         <div class="nav-cta">
             <a class="btn btn-quiet" href="/login">Sign in</a>
@@ -25,85 +25,120 @@
     <section class="hero">
         <div class="container">
             <div class="hero-copy">
-                <a class="eyebrow" href="/b/studio-noor"><i></i> Two demo businesses, booking live</a>
-                <h1>Online booking for clinics, salons and <em>studios</em></h1>
-                <p class="lead">A booking page your customers use in under a minute, and a calendar that fills itself. Reminders go out on their own.</p>
+                <a class="eyebrow" href="https://github.com/AMJM123-Ayman/bookly" target="_blank" rel="noopener"><b>New</b> Open source, built on .NET 11</a>
+                <h1>Fully <span class="faces" aria-hidden="true"><span style="--c:#1F8FE5"></span><span style="--c:#E8841A"></span><span style="--c:#D8336F"></span></span> booked, without the <span class="pill">phone calls.</span></h1>
+                <p class="lead">Give your clinic or salon a booking page people use in under a minute. Every booking lands on your calendar, and reminders go out on their own.</p>
                 <div class="hero-ctas">
                     <a class="btn btn-primary btn-lg" href="/account/demo">Open the demo dashboard</a>
                     <a class="btn btn-secondary btn-lg" href="/b/nile-dental-clinic">Book as a customer</a>
                 </div>
+                <div class="proof">
+                    <span><Icon Name="check" Stroke="2.2" /> No double bookings</span>
+                    <span><Icon Name="check" Stroke="2.2" /> Email reminders</span>
+                    <span><Icon Name="check" Stroke="2.2" /> Free to try</span>
+                </div>
             </div>
-            <div class="frame">
-                <div class="frame-bar"><i></i><i></i><i></i><span>bookly / calendar</span></div>
-                <img src="img/dashboard.png" width="2880" height="1720" alt="Bookly calendar: a day at Nile Dental Clinic, one column per dentist" />
+
+            <div class="showcase" aria-hidden="true">
+                <div class="board"><img src="img/dashboard.png" alt="" width="2880" height="1720" /></div>
+                <div class="phone"><img src="img/booking-phone.png" alt="" width="780" height="1688" /></div>
+                <div class="ping">
+                    <span class="avatar" style="--c:#D8336F">MS</span>
+                    <div><b>New booking</b><span>Mona Saeed · Check-up · Sun 10:30</span></div>
+                </div>
             </div>
         </div>
     </section>
 
-    <section class="section" id="features">
+    <section class="section" id="how">
         <div class="container">
             <div class="section-head">
-                <span class="kicker">// what it handles</span>
-                <h2>The boring parts of booking, done properly.</h2>
-                <p>The parts customers never notice when they work, and always notice when they don't.</p>
+                <span class="kicker">How it works</span>
+                <h2>Three steps, and the phone stops ringing.</h2>
             </div>
-            <div class="bento">
-                <article class="tile w4">
-                    <h3>Never the same slot twice</h3>
-                    <p>Two people click 10:30 at the same moment. One gets it, the other sees fresh times right away. A version check on each calendar makes the second save fail instead of double booking.</p>
-                    <div class="race" aria-hidden="true">
-                        <div><span class="who">Mariam</span> POST /bookings · 10:30 · Dr. Salma <span class="ok">201 booked</span></div>
-                        <div><span class="who">Omar</span> POST /bookings · 10:30 · Dr. Salma <span class="no">409 slot taken</span></div>
-                    </div>
+            <div class="steps-row">
+                <article class="step">
+                    <span class="n">1</span>
+                    <h3>Share your link</h3>
+                    <p>Put your booking page on Instagram, WhatsApp or Google Maps. It wears your colours.</p>
                 </article>
-                <article class="tile w2">
-                    <h3>Live calendar</h3>
-                    <p>A booking made on the public page shows up on the dashboard while you're looking at it. No refresh.</p>
+                <article class="step">
+                    <span class="n">2</span>
+                    <h3>Customers pick a time</h3>
+                    <p>Service, person, day, time. No account, no app to install, done in under a minute.</p>
                 </article>
-                <article class="tile w2">
-                    <h3>Time zones, done right</h3>
-                    <p>Hours are kept as local wall-clock time and bookings in UTC, so the day clocks change doesn't break anything.</p>
-                    <div class="zones" aria-hidden="true">
-                        <div><span>Cairo</span><b>10:30</b></div>
-                        <div><span>Stored</span><b>07:30Z</b></div>
-                    </div>
+                <article class="step">
+                    <span class="n">3</span>
+                    <h3>It lands on your calendar</h3>
+                    <p>Live, in the right column, with a reminder email going out the day before.</p>
                 </article>
-                <article class="tile w2">
-                    <h3>Emails that arrive</h3>
-                    <p>Confirmation with a calendar invite, a reminder the day before, and a link to change or cancel. Queued in the same save as the booking.</p>
-                </article>
-                <article class="tile w2">
-                    <h3>Each business sealed off</h3>
-                    <p>One database, many businesses. Every query is scoped to the signed-in business in one place, and tests check it.</p>
-                </article>
-                <article class="tile w3" id="api">
-                    <h3>A public REST API</h3>
-                    <p>Put booking on your own website or app. Same rules, same checks.</p>
-<pre class="code"><span class="k">GET</span>  /api/v1/businesses/<span class="s">nile-dental-clinic</span>/availability
-     ?serviceId=…&amp;date=<span class="s">2026-12-07</span>
-<span class="k">POST</span> /api/v1/businesses/<span class="s">nile-dental-clinic</span>/bookings
-<span class="c"># 201 Created · 409 if someone was faster</span></pre>
-                </article>
-                <article class="tile w3">
-                    <h3>Built with</h3>
-                    <p>.NET 11 and C# 15 from end to end. SQLite to start, PostgreSQL when it grows.</p>
+            </div>
+        </div>
+    </section>
+
+    <section class="section" id="demos">
+        <div class="container">
+            <div class="section-head">
+                <span class="kicker">Try it</span>
+                <h2>Two demo businesses, open for bookings.</h2>
+                <p>Both have a month of bookings already. Book a slot, then watch it appear in the dashboard.</p>
+            </div>
+            <div class="demos">
+                <a class="demo" href="/b/nile-dental-clinic" style="--c:#0F766E">
+                    <span class="logo">ND</span>
+                    <h3>Nile Dental Clinic</h3>
+                    <p>Three dentists, check-ups to whitening. Zamalek, Cairo.</p>
+                    <span class="go">Book a check-up <Icon Name="right" /></span>
+                </a>
+                <a class="demo" href="/b/studio-noor" style="--c:#BE185D">
+                    <span class="logo">SN</span>
+                    <h3>Studio Noor</h3>
+                    <p>Hair, colour and nails. New Cairo.</p>
+                    <span class="go">Book a haircut <Icon Name="right" /></span>
+                </a>
+            </div>
+        </div>
+    </section>
+
+    <section class="section" id="engine">
+        <div class="container">
+            <div class="engine">
+                <div>
+                    <h2>Simple on the outside. Careful underneath.</h2>
+                    <p>The parts people never notice when they work, and always notice when they don't.</p>
+                    <ul>
+                        <li><Icon Name="check" Stroke="2.2" /><span><b>No double bookings.</b> Each staff calendar carries a version number, so two people racing for 10:30 can't both win.</span></li>
+                        <li><Icon Name="check" Stroke="2.2" /><span><b>Time zones done right.</b> Opening hours in local time, bookings in UTC, and the days the clocks change just work.</span></li>
+                        <li><Icon Name="check" Stroke="2.2" /><span><b>Each business sealed off.</b> One database, and every query scoped to the signed-in business in one place.</span></li>
+                        <li><Icon Name="check" Stroke="2.2" /><span><b>Emails that arrive once.</b> Queued with the booking, retried if the mail server is down, never sent twice.</span></li>
+                    </ul>
                     <div class="stack-list">
-                        <span class="tag">ASP.NET Core</span><span class="tag">Blazor</span><span class="tag">EF Core 11</span>
-                        <span class="tag">Identity</span><span class="tag">Minimal APIs</span><span class="tag">MailKit</span>
-                        <span class="tag">xUnit</span><span class="tag">GitHub Actions</span><span class="tag">Docker</span>
+                        <span class="tag">.NET 11</span><span class="tag">Blazor</span><span class="tag">EF Core 11</span><span class="tag">Minimal APIs</span><span class="tag">xUnit</span><span class="tag">Docker</span>
                     </div>
-                </article>
+                </div>
+                <div class="race" aria-hidden="true">
+                    <div class="req"><span class="avatar" style="--c:#1F8FE5">MS</span><div>Mona books 10:30<small>POST /bookings · Dr. Salma</small></div><span class="res ok">201 Booked</span></div>
+                    <div class="req"><span class="avatar" style="--c:#E8841A">OA</span><div>Omar books 10:30<small>POST /bookings · Dr. Salma</small></div><span class="res no">409 Taken</span></div>
+<pre class="code"><span class="c">// Saving bumps the staff member's version.</span>
+<span class="c">// The second save finds it changed and fails.</span>
+<span class="k">e</span>.Property(x =&gt; x.ScheduleVersion)
+ .IsConcurrencyToken();</pre>
+                </div>
             </div>
         </div>
     </section>
 
     <section class="cta">
         <div class="container">
-            <h2>See it with real data.</h2>
-            <p>The demo is a dental clinic with a month of bookings. Move things around, take a booking, mark a no-show.</p>
-            <div class="hero-ctas">
-                <a class="btn btn-primary btn-lg" href="/account/demo">Open the demo dashboard</a>
-                <a class="btn btn-secondary btn-lg" href="/register">Create your own page</a>
+            <div class="cta-box">
+                <div>
+                    <h2>See it with a month of real bookings.</h2>
+                    <p>Move a booking, take a new one, mark a no-show.</p>
+                </div>
+                <div class="hero-ctas">
+                    <a class="btn btn-primary btn-lg" href="/account/demo">Open the demo</a>
+                    <a class="btn btn-secondary btn-lg" href="/register">Create your page</a>
+                </div>
             </div>
         </div>
     </section>
@@ -112,6 +147,6 @@
 <footer class="footer">
     <div class="container">
         <span>Bookly · built by <a href="https://amjm123-ayman.github.io" target="_blank" rel="noopener">Ayman Ashraf Jaber</a></span>
-        <span><a href="https://github.com/AMJM123-Ayman/bookly" target="_blank" rel="noopener">Source on GitHub</a> · <a href="/openapi/v1.json">OpenAPI</a></span>
+        <span><a href="https://github.com/AMJM123-Ayman/bookly" target="_blank" rel="noopener">Source on GitHub</a> · <a href="/openapi/v1.json">API</a></span>
     </div>
 </footer>
