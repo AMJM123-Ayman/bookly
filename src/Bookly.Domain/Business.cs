@@ -13,7 +13,7 @@ public sealed partial class Business
         Rename(name);
         ChangeSlug(slug);
         ChangeTimeZone(timeZoneId);
-        Currency = currency.ToUpperInvariant();
+        SetCurrency(currency);
         CreatedAt = now;
     }
 
@@ -56,6 +56,13 @@ public sealed partial class Business
         // Throws for unknown ids, so a typo can't reach the database.
         _ = TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
         TimeZoneId = timeZoneId;
+    }
+
+    public void SetCurrency(string currency)
+    {
+        if (currency is not { Length: 3 } || !currency.All(char.IsAsciiLetter))
+            throw new ArgumentException("Use a three-letter currency code like EGP.", nameof(currency));
+        Currency = currency.ToUpperInvariant();
     }
 
     public void SetAccent(string color)

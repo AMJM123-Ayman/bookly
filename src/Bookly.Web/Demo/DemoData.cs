@@ -116,6 +116,12 @@ public static class DemoData
         return m;
     }
 
+    private static DateTime RoundUp(DateTime t, int stepMinutes)
+    {
+        var step = TimeSpan.FromMinutes(stepMinutes).Ticks;
+        return new DateTime((t.Ticks + step - 1) / step * step, t.Kind);
+    }
+
     /// <summary>Walks each working block and fills roughly half of it, two weeks back and two weeks ahead.</summary>
     private static IEnumerable<Booking> Bookings(Business business, StaffMember[] staff, Service[] services, DateTimeOffset now, Random random)
     {
@@ -144,6 +150,7 @@ public static class DemoData
 
                         var start = SlotFinder.ToUtc(t, business.Zone)!.Value;
                         var bookedAt = start.AddDays(-random.Next(1, 12)).AddHours(-random.Next(0, 10));
+                        if (bookedAt > now) bookedAt = now.AddHours(-random.Next(2, 240));
                         var name = $"{FirstNames[random.Next(FirstNames.Length)]} {LastNames[random.Next(LastNames.Length)]}";
                         var email = $"{name.Replace(' ', '.').ToLowerInvariant()}@example.com";
                         var booking = new Booking(business, service, member, start,
@@ -160,7 +167,7 @@ public static class DemoData
 
                         if (start - now < TimeSpan.FromHours(24) && booking.IsActive) booking.MarkReminderQueued(now);
                         yield return booking;
-                        t += service.Duration + service.Buffer;
+                        t = RoundUp(t + service.Duration + service.Buffer, business.SlotStepMinutes);
                     }
                 }
             }

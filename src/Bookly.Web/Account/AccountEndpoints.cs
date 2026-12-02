@@ -20,14 +20,14 @@ public static class AccountEndpoints
         });
 
         // One click into a filled-in dashboard, for people trying the project.
-        account.MapGet("/demo", async (IOptions<DemoOptions> demo, UserManager<AppUser> users, SignInManager<AppUser> signIn) =>
+        account.MapGet("/demo", async (string? to, IOptions<DemoOptions> demo, UserManager<AppUser> users, SignInManager<AppUser> signIn) =>
         {
             if (!demo.Value.Enabled) return Results.NotFound();
             var user = await users.FindByEmailAsync(DemoData.OwnerEmail);
             if (user is null) return Results.NotFound();
 
             await signIn.SignInAsync(user, isPersistent: false);
-            return Results.LocalRedirect("/app");
+            return Results.LocalRedirect(to is not null && to.StartsWith("/app", StringComparison.Ordinal) ? to : "/app");
         });
     }
 }

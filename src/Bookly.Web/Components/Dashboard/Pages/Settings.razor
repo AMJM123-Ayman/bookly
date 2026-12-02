@@ -1,0 +1,237 @@
+@page "/app/settings"
+@inherits DashboardPage
+@using System.ComponentModel.DataAnnotations
+
+<PageTitle>Settings · @Business.Name</PageTitle>
+
+<div class="page-head">
+    <div>
+        <h1>Settings</h1>
+        <p>How your business shows up, and the rules for booking.</p>
+    </div>
+</div>
+
+@if (form is not null)
+{
+    <EditForm Model="form" OnValidSubmit="SaveAsync" class="settings">
+        <DataAnnotationsValidator />
+        @if (error is not null)
+        {
+            <div class="callout error">@error</div>
+        }
+
+        <section class="panel">
+            <header class="panel-head"><h2>Business</h2></header>
+            <div class="panel-body">
+                <div class="grid-2">
+                    <div class="field">
+                        <label for="s-name">Name</label>
+                        <InputText id="s-name" @bind-Value="form.Name" />
+                        <ValidationMessage For="() => form.Name" />
+                    </div>
+                    <div class="field">
+                        <label for="s-phone">Phone</label>
+                        <InputText id="s-phone" @bind-Value="form.Phone" />
+                    </div>
+                </div>
+                <div class="field">
+                    <label for="s-tagline">Tagline</label>
+                    <InputText id="s-tagline" @bind-Value="form.Tagline" placeholder="One line under your name on the booking page" />
+                    <ValidationMessage For="() => form.Tagline" />
+                </div>
+                <div class="field">
+                    <label for="s-address">Address</label>
+                    <InputText id="s-address" @bind-Value="form.Address" />
+                </div>
+            </div>
+        </section>
+
+        <section class="panel">
+            <header class="panel-head"><h2>Booking page</h2><a class="btn btn-sm btn-quiet" href="/b/@Business.Slug" target="_blank" rel="noopener"><Icon Name="external" /> Open</a></header>
+            <div class="panel-body">
+                <div class="field">
+                    <label for="s-slug">Link</label>
+                    <div class="prefix-input">
+                        <span>@Host/b/</span>
+                        <InputText id="s-slug" @bind-Value="form.Slug" />
+                    </div>
+                    <span class="hint">Lowercase letters, numbers and dashes. Changing it breaks links you've already shared.</span>
+                    <ValidationMessage For="() => form.Slug" />
+                </div>
+                <div class="field">
+                    <span class="label">Brand colour</span>
+                    <div class="swatches">
+                        @foreach (var color in Palette)
+                        {
+                            <button type="button" class="swatch @(string.Equals(form.Accent, color, StringComparison.OrdinalIgnoreCase) ? "on" : "")"
+                                    style="background:@color" aria-label="Use @color" @onclick="() => form.Accent = color"></button>
+                        }
+                        <input type="color" class="swatch" aria-label="Custom colour" @bind="form.Accent" @bind:event="oninput" />
+                        <span class="mono subtle">@form.Accent</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="panel">
+            <header class="panel-head"><h2>Booking rules</h2></header>
+            <div class="panel-body">
+                <div class="grid-2">
+                    <div class="field">
+                        <label for="s-zone">Time zone</label>
+                        <InputSelect id="s-zone" @bind-Value="form.TimeZoneId">
+                            @foreach (var (id, label) in TimeZones.Common)
+                            {
+                                <option value="@id">@label</option>
+                            }
+                        </InputSelect>
+                    </div>
+                    <div class="field">
+                        <label for="s-currency">Currency</label>
+                        <InputSelect id="s-currency" @bind-Value="form.Currency">
+                            @foreach (var c in Currencies)
+                            {
+                                <option value="@c">@c</option>
+                            }
+                        </InputSelect>
+                    </div>
+                    <div class="field">
+                        <label for="s-notice">Minimum notice</label>
+                        <InputSelect id="s-notice" @bind-Value="form.MinNoticeMinutes">
+                            @foreach (var m in Notices)
+                            {
+                                <option value="@m">@(m == 0 ? "None" : m < 1440 ? Fmt.Minutes(m) : $"{m / 1440} day")</option>
+                            }
+                        </InputSelect>
+                        <span class="hint">How close to the start customers can still book.</span>
+                    </div>
+                    <div class="field">
+                        <label for="s-horizon">Bookable ahead</label>
+                        <InputSelect id="s-horizon" @bind-Value="form.HorizonDays">
+                            @foreach (var d in Horizons)
+                            {
+                                <option value="@d">@d days</option>
+                            }
+                        </InputSelect>
+                    </div>
+                    <div class="field">
+                        <label for="s-step">Start times every</label>
+                        <InputSelect id="s-step" @bind-Value="form.SlotStepMinutes">
+                            @foreach (var m in Steps)
+                            {
+                                <option value="@m">@m minutes</option>
+                            }
+                        </InputSelect>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <div class="save-bar">
+            <button type="submit" class="btn btn-primary" disabled="@busy">Save changes</button>
+        </div>
+    </EditForm>
+}
+
+@code {
+    private static readonly string[] Palette = ["#0F766E", "#1D4ED8", "#6D4AFF", "#BE185D", "#C2410C", "#15803D", "#18181B"];
+    private static readonly string[] Currencies = ["EGP", "SAR", "AED", "KWD", "QAR", "JOD", "USD", "EUR", "GBP"];
+    private static readonly int[] Notices = [0, 30, 60, 120, 240, 720, 1440];
+    private static readonly int[] Horizons = [7, 14, 30, 60, 90];
+    private static readonly int[] Steps = [5, 10, 15, 20, 30, 60];
+
+    [Inject] private NavigationManager Nav { get; set; } = default!;
+
+    private SettingsForm? form;
+    private bool busy;
+    private string? error;
+
+    private string Host => new Uri(Nav.BaseUri).Authority;
+
+    protected override Task LoadAsync()
+    {
+        // Settings only change from this page, so live booking updates don't reset what's being typed.
+        form ??= new SettingsForm
+        {
+            Name = Business.Name,
+            Tagline = Business.Tagline,
+            Address = Business.Address,
+            Phone = Business.Phone,
+            Slug = Business.Slug,
+            Accent = Business.AccentColor,
+            TimeZoneId = Business.TimeZoneId,
+            Currency = Business.Currency,
+            MinNoticeMinutes = Business.MinNoticeMinutes,
+            HorizonDays = Business.HorizonDays,
+            SlotStepMinutes = Business.SlotStepMinutes,
+        };
+        return Task.CompletedTask;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (form is null) return;
+        busy = true;
+        error = null;
+        try
+        {
+            await using var db = await OpenDbAsync();
+            var slug = form.Slug.Trim().ToLowerInvariant();
+            if (await db.Businesses.AnyAsync(b => b.Slug == slug && b.Id != Business.Id))
+            {
+                error = $"Someone already uses /b/{slug}. Try another link.";
+                return;
+            }
+
+            var business = await db.Businesses.FirstAsync(b => b.Id == Business.Id);
+            business.Rename(form.Name);
+            business.ChangeSlug(slug);
+            business.SetAccent(form.Accent);
+            business.ChangeTimeZone(form.TimeZoneId);
+            business.SetCurrency(form.Currency);
+            business.Tagline = Blank(form.Tagline);
+            business.Address = Blank(form.Address);
+            business.Phone = Blank(form.Phone);
+            business.MinNoticeMinutes = form.MinNoticeMinutes;
+            business.HorizonDays = form.HorizonDays;
+            business.SlotStepMinutes = form.SlotStepMinutes;
+            await db.SaveChangesAsync();
+
+            form.Slug = slug;
+            Workspace.Replace(business);
+            Workspace.Toast("Settings saved");
+        }
+        catch (ArgumentException ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+    private sealed class SettingsForm
+    {
+        [Required(ErrorMessage = "Your business needs a name.")]
+        [StringLength(80)]
+        public string Name { get; set; } = "";
+        [StringLength(140)]
+        public string? Tagline { get; set; }
+        [StringLength(200)]
+        public string? Address { get; set; }
+        [StringLength(40)]
+        public string? Phone { get; set; }
+        [Required]
+        [RegularExpression("^[a-zA-Z0-9][a-zA-Z0-9-]{1,38}[a-zA-Z0-9]$", ErrorMessage = "3–40 letters, numbers or dashes, not starting or ending with a dash.")]
+        public string Slug { get; set; } = "";
+        public string Accent { get; set; } = "#0F766E";
+        public string TimeZoneId { get; set; } = "Africa/Cairo";
+        public string Currency { get; set; } = "EGP";
+        public int MinNoticeMinutes { get; set; }
+        public int HorizonDays { get; set; }
+        public int SlotStepMinutes { get; set; }
+    }
+}

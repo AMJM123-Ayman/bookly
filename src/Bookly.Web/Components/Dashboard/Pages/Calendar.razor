@@ -1,0 +1,277 @@
+@page "/app/calendar"
+@inherits DashboardPage
+@inject NavigationManager Nav
+
+<PageTitle>Calendar · @Business.Name</PageTitle>
+
+<h1 class="sr-only">Calendar</h1>
+<div class="cal-toolbar">
+    <button type="button" class="btn btn-secondary btn-sm" @onclick="() => Go(Today, week)">Today</button>
+    <button type="button" class="icon-btn" aria-label="Previous" @onclick="() => Go(day.AddDays(week ? -7 : -1), week)"><Icon Name="left" /></button>
+    <button type="button" class="icon-btn" aria-label="Next" @onclick="() => Go(day.AddDays(week ? 7 : 1), week)"><Icon Name="right" /></button>
+    <h2>@Heading</h2>
+    <span class="spacer"></span>
+    <div class="segmented" role="group" aria-label="View">
+        <button type="button" class="@(week ? "" : "on")" aria-pressed="@(!week)" @onclick="() => Go(day, false)">Day</button>
+        <button type="button" class="@(week ? "on" : "")" aria-pressed="@week" @onclick="() => Go(day, true)">Week</button>
+    </div>
+    <button type="button" class="btn btn-primary btn-sm" @onclick="() => OpenNew(null, null)"><Icon Name="plus" /> New booking</button>
+</div>
+
+@if (columns.Count == 0)
+{
+    <div class="panel"><div class="empty"><b>No staff yet</b>Add a staff member with working hours to start taking bookings. <a href="/app/staff">Go to Staff</a></div></div>
+}
+else
+{
+    <div class="cal">
+        <div class="cal-scroll">
+            <div class="cal-grid" style="--cols:@columns.Count;--hour:@(HourPx)px">
+                <div class="cal-corner"></div>
+                @foreach (var col in columns)
+                {
+                    <div class="cal-colhead @(week && col.IsToday ? "today" : "")">
+                        @if (week)
+                        {
+                            <div><b>@Fmt.DayShort(col.Day) @col.Day.Day</b><small>@col.Day.ToString("MMMM", Fmt.En)</small></div>
+                            <span class="cal-week-count">@col.Events.Count</span>
+                        }
+                        else
+                        {
+                            <span class="avatar">@Fmt.Initials(col.Title)</span>
+                            <div><b>@col.Title</b><small>@(col.Sub ?? "Staff")</small></div>
+                        }
+                    </div>
+                }
+
+                <div class="cal-gutter" style="height:@(TotalPx)px">
+                    @for (var h = startMin / 60 + 1; h < endMin / 60; h++)
+                    {
+                        <span style="top:@((h * 60 - startMin) * PxPerMin)px">@($"{h:00}:00")</span>
+                    }
+                </div>
+
+                @foreach (var col in columns)
+                {
+                    <div class="cal-col" style="height:@(TotalPx)px" @onclick="e => ClickColumn(col, e)">
+                        @foreach (var (top, height) in col.Off)
+                        {
+                            <div class="cal-off" style="top:@(top)px;height:@(height)px"></div>
+                        }
+                        @foreach (var e in col.Events)
+                        {
+                            var b = e.Booking;
+                            <button type="button" class="cal-event @b.Status @(e.Height < 44 ? "short" : "") @(fresh.Contains(b.Id) ? "fresh" : "")" @key="b.Id"
+                                    style="top:@(e.Top)px;height:@(e.Height)px;left:calc(@(e.Left)% + 4px);width:calc(@(e.Width)% - 8px);right:auto"
+                                    @onclick="() => OpenBooking(b.Id)" @onclick:stopPropagation="true"
+                                    title="@($"{b.CustomerName} · {b.ServiceName}")">
+                                <time>@Fmt.Time(Business.ToLocal(b.StartUtc))</time>
+                                <b>@b.CustomerName</b>
+                                <small>@b.ServiceName@(week ? $" · {Fmt.Initials(staffNames.GetValueOrDefault(b.StaffMemberId, ""))}" : "")</small>
+                            </button>
+                        }
+                        @if (col.NowTop is { } y)
+                        {
+                            <div class="cal-now" style="top:@(y)px"></div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+<BookingDrawer Business="Business" Open="drawerOpen" BookingId="drawerBooking" NewForStaff="newStaff" NewAt="newAt"
+               OnClose="() => drawerOpen = false" OnDone="DrawerDone" />
+
+@code {
+    private const int HourPx = 60;
+    private const double PxPerMin = HourPx / 60.0;
+
+    [SupplyParameterFromQuery] public string? Date { get; set; }
+    [SupplyParameterFromQuery] public string? View { get; set; }
+
+    private DateOnly day;
+    private bool week;
+    private string? loadedKey;
+    private int startMin = 9 * 60, endMin = 17 * 60;
+    private List<Column> columns = [];
+    private Dictionary<Guid, string> staffNames = [];
+    private readonly HashSet<Guid> fresh = [];
+
+    private bool drawerOpen;
+    private Guid? drawerBooking, newStaff;
+    private DateTimeOffset? newAt;
+
+    private double TotalPx => (endMin - startMin) * PxPerMin;
+
+    private DayOfWeek FirstDayOfWeek => TimeZones.WorkWeek(Business.TimeZoneId).First() == DayOfWeek.Sunday ? DayOfWeek.Saturday : DayOfWeek.Monday;
+
+    private DateOnly WeekStart => day.AddDays(-((7 + (int)day.DayOfWeek - (int)FirstDayOfWeek) % 7));
+
+    private string Heading => week
+        ? $"{WeekStart.ToString("d MMM", Fmt.En)} – {WeekStart.AddDays(6).ToString("d MMM yyyy", Fmt.En)}"
+        : day == Today ? $"Today, {day.ToString("d MMMM", Fmt.En)}" : Fmt.LongDay(day);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loadedKey != $"{Date}|{View}") await LoadAsync();
+    }
+
+    protected override void OnLiveChange(BookingChanged change)
+    {
+        if (change.Change == BookingChange.Created) fresh.Add(change.BookingId);
+    }
+
+    protected override async Task LoadAsync()
+    {
+        loadedKey = $"{Date}|{View}";
+        day = DateOnly.TryParseExact(Date, "yyyy-MM-dd", out var d) ? d : Today;
+        week = View == "week";
+        var days = week ? Enumerable.Range(0, 7).Select(WeekStart.AddDays).ToList() : new List<DateOnly> { day };
+
+        await using var db = await OpenDbAsync();
+        var staff = await db.Staff.AsNoTracking().Include(m => m.Hours).Where(m => m.IsActive).OrderBy(m => m.Name).ToListAsync();
+        staffNames = staff.ToDictionary(m => m.Id, m => m.Name);
+
+        var from = SlotFinder.ToUtc(days[0].ToDateTime(TimeOnly.MinValue), Business.Zone) ?? Now;
+        var to = from.AddDays(days.Count + 1);
+        var bookings = (await db.Bookings.AsNoTracking()
+                .Where(b => b.Status != BookingStatus.Cancelled && b.StartUtc >= from.AddDays(-1) && b.StartUtc < to)
+                .ToListAsync())
+            .Where(b => days.Contains(Business.LocalDay(b.StartUtc)))
+            .ToList();
+        var timeOff = await db.TimeOff.AsNoTracking().Where(t => t.EndUtc > from && t.StartUtc < to).ToListAsync();
+
+        // Show the hours anyone works on these days, stretched to fit bookings made outside them.
+        var blocks = staff.SelectMany(m => m.Hours).Where(h => days.Any(x => x.DayOfWeek == h.Day)).ToList();
+        var minutes = blocks.Select(h => (S: h.Start.Hour * 60 + h.Start.Minute, E: h.End.Hour * 60 + h.End.Minute))
+            .Concat(bookings.Select(b => (S: Minute(b.StartUtc), E: EndMinute(b))))
+            .ToList();
+        startMin = minutes.Count == 0 ? 9 * 60 : Math.Max(0, minutes.Min(x => x.S) / 60 * 60 - 60);
+        endMin = minutes.Count == 0 ? 17 * 60 : Math.Min(24 * 60, (minutes.Max(x => x.E) + 59) / 60 * 60 + 60);
+
+        columns = week
+            ? days.Select(x => BuildColumn(x, null, Fmt.LongDay(x), null,
+                staff.SelectMany(m => m.Hours).Where(h => h.Day == x.DayOfWeek),
+                [],
+                bookings.Where(b => Business.LocalDay(b.StartUtc) == x))).ToList()
+            : staff.Select(m => BuildColumn(day, m.Id, m.Name, m.Title,
+                m.Hours.Where(h => h.Day == day.DayOfWeek),
+                timeOff.Where(t => t.StaffMemberId == m.Id),
+                bookings.Where(b => b.StaffMemberId == m.Id))).ToList();
+    }
+
+    // A booking ending at midnight ends at minute 1440, not 0.
+    private int EndMinute(Booking b) => Minute(b.EndUtc) is var e && e == 0 ? 24 * 60 : e;
+
+    private int Minute(DateTimeOffset utc)
+    {
+        var local = Business.ToLocal(utc);
+        return local.Hour * 60 + local.Minute;
+    }
+
+    private Column BuildColumn(DateOnly colDay, Guid? staffId, string title, string? sub, IEnumerable<WorkingHours> hours,
+        IEnumerable<TimeOff> off, IEnumerable<Booking> items)
+    {
+        var dayStart = SlotFinder.ToUtc(colDay.ToDateTime(TimeOnly.MinValue), Business.Zone) ?? Now;
+
+        // Closed time = everything in view not covered by a working block, plus time off.
+        var closed = new List<(double, double)>();
+        var cursor = startMin;
+        foreach (var h in hours.OrderBy(h => h.Start))
+        {
+            var s = h.Start.Hour * 60 + h.Start.Minute;
+            var e = h.End.Hour * 60 + h.End.Minute;
+            if (s > cursor) closed.Add(Span(cursor, s));
+            cursor = Math.Max(cursor, e);
+        }
+        if (cursor < endMin) closed.Add(Span(cursor, endMin));
+        foreach (var t in off)
+        {
+            var s = Math.Max(startMin, (int)(t.StartUtc - dayStart).TotalMinutes);
+            var e = Math.Min(endMin, (int)(t.EndUtc - dayStart).TotalMinutes);
+            if (e > s) closed.Add(Span(s, e));
+        }
+
+        double? now = colDay == Today && Minute(Now) is var m && m >= startMin && m <= endMin ? (m - startMin) * PxPerMin : null;
+        return new Column(colDay, staffId, title, sub, colDay == Today, closed, Place(items.OrderBy(b => b.StartUtc).ToList()), now);
+    }
+
+    private (double, double) Span(int from, int to) => ((from - startMin) * PxPerMin, (to - from) * PxPerMin);
+
+    /// <summary>Side-by-side lanes for bookings that overlap within one column.</summary>
+    private List<EventBox> Place(List<Booking> items)
+    {
+        var placed = new List<EventBox>();
+        var cluster = new List<(Booking B, int Lane)>();
+        var laneEnds = new List<DateTimeOffset>();
+        var clusterEnd = DateTimeOffset.MinValue;
+
+        void Flush()
+        {
+            foreach (var (b, lane) in cluster)
+            {
+                var top = (Minute(b.StartUtc) - startMin) * PxPerMin;
+                var height = Math.Max(22, b.Duration.TotalMinutes * PxPerMin - 2);
+                placed.Add(new EventBox(b, top, height, 100.0 * lane / laneEnds.Count, 100.0 / laneEnds.Count));
+            }
+            cluster.Clear();
+            laneEnds.Clear();
+        }
+
+        foreach (var b in items)
+        {
+            if (cluster.Count > 0 && b.StartUtc >= clusterEnd) Flush();
+            var lane = laneEnds.FindIndex(end => end <= b.StartUtc);
+            if (lane < 0)
+            {
+                laneEnds.Add(b.EndUtc);
+                lane = laneEnds.Count - 1;
+            }
+            else laneEnds[lane] = b.EndUtc;
+            cluster.Add((b, lane));
+            clusterEnd = cluster.Count == 1 ? b.EndUtc : clusterEnd > b.EndUtc ? clusterEnd : b.EndUtc;
+        }
+        if (cluster.Count > 0) Flush();
+        return placed;
+    }
+
+    private void Go(DateOnly target, bool asWeek) =>
+        Nav.NavigateTo($"/app/calendar?date={Fmt.Iso(target)}{(asWeek ? "&view=week" : "")}");
+
+    private void ClickColumn(Column col, MouseEventArgs e)
+    {
+        var minute = startMin + (int)(e.OffsetY / PxPerMin);
+        var step = Business.SlotStepMinutes;
+        minute = minute / step * step;
+        var start = SlotFinder.ToUtc(col.Day.ToDateTime(TimeOnly.MinValue).AddMinutes(minute), Business.Zone);
+        OpenNew(col.StaffId, start);
+    }
+
+    private void OpenBooking(Guid id)
+    {
+        drawerBooking = id;
+        drawerOpen = true;
+    }
+
+    private void OpenNew(Guid? staffId, DateTimeOffset? at)
+    {
+        drawerBooking = null;
+        newStaff = staffId;
+        newAt = at;
+        drawerOpen = true;
+    }
+
+    private async Task DrawerDone(string message)
+    {
+        drawerOpen = false;
+        Workspace.Toast(message);
+        await LoadAsync();
+    }
+
+    private sealed record Column(DateOnly Day, Guid? StaffId, string Title, string? Sub, bool IsToday,
+        List<(double Top, double Height)> Off, List<EventBox> Events, double? NowTop);
+
+    private sealed record EventBox(Booking Booking, double Top, double Height, double Left, double Width);
+}

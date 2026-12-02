@@ -1,0 +1,82 @@
+@page "/login"
+@attribute [ExcludeFromInteractiveRouting]
+@using System.ComponentModel.DataAnnotations
+@using Bookly.Web.Demo
+@using Microsoft.AspNetCore.Identity
+@using Microsoft.Extensions.Options
+@inject SignInManager<AppUser> SignIn
+@inject NavigationManager Nav
+@inject IOptions<DemoOptions> Demo
+
+<PageTitle>Sign in · Bookly</PageTitle>
+
+<div class="auth">
+    <div class="auth-card">
+        <a class="brand" href="/"><span class="brand-mark"><Icon Name="logo" Stroke="2" /></span> Bookly</a>
+        <h1>Welcome back</h1>
+        <p>Sign in to see today's bookings.</p>
+
+        <EditForm Model="Input" method="post" OnValidSubmit="SignInAsync" FormName="login">
+            <DataAnnotationsValidator />
+            @if (error is not null)
+            {
+                <div class="callout error">@error</div>
+            }
+            <div class="field">
+                <label for="email">Email</label>
+                <InputText id="email" type="email" @bind-Value="Input.Email" autocomplete="username" />
+                <ValidationMessage For="() => Input.Email" />
+            </div>
+            <div class="field">
+                <label for="password">Password</label>
+                <InputText id="password" type="password" @bind-Value="Input.Password" autocomplete="current-password" />
+                <ValidationMessage For="() => Input.Password" />
+            </div>
+            <label class="check"><InputCheckbox @bind-Value="Input.Remember" /> Keep me signed in</label>
+            <button type="submit" class="btn btn-primary btn-lg btn-block">Sign in</button>
+        </EditForm>
+
+        @if (Demo.Value.Enabled)
+        {
+            <div class="divider">or</div>
+            <a class="btn btn-secondary btn-lg btn-block" href="/account/demo">Look around the demo dashboard</a>
+        }
+
+        <p class="alt">New here? <a href="/register">Create your booking page</a></p>
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromForm] private LoginInput? Posted { get; set; }
+
+    private LoginInput Input => Posted ??= new();
+    [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
+
+    private string? error;
+
+    private async Task SignInAsync()
+    {
+        var result = await SignIn.PasswordSignInAsync(Input.Email.Trim(), Input.Password, Input.Remember, lockoutOnFailure: true);
+        if (result.Succeeded)
+        {
+            // Only local paths, so a crafted link can't send people elsewhere after signing in.
+            var target = ReturnUrl is { Length: > 1 } url && url.StartsWith('/') && !url.StartsWith("//", StringComparison.Ordinal) ? url : "/app";
+            Nav.NavigateTo(target);
+            return;
+        }
+        error = result.IsLockedOut
+            ? "Too many attempts. Try again in a few minutes."
+            : "That email and password don't match.";
+    }
+
+    private sealed class LoginInput
+    {
+        [Required(ErrorMessage = "Enter your email."), EmailAddress(ErrorMessage = "That email doesn't look right.")]
+        public string Email { get; set; } = "";
+
+        [Required(ErrorMessage = "Enter your password.")]
+        public string Password { get; set; } = "";
+
+        public bool Remember { get; set; }
+    }
+}

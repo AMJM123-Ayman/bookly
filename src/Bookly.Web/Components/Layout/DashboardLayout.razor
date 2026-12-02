@@ -1,0 +1,129 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@using Bookly.Web.Components.Dashboard
+@inject TenantDb Dbs
+@inject BookingEvents Events
+@inject NavigationManager Nav
+
+@if (workspace is null)
+{
+    <div class="app-loading"><span class="spinner"></span></div>
+}
+else
+{
+    var biz = workspace.Business;
+    <div class="app @(navOpen ? "nav-open" : "")" style="--biz:@biz.AccentColor">
+        <div class="mobile-bar">
+            <button type="button" class="icon-btn" aria-label="Open menu" @onclick="() => navOpen = true"><Icon Name="menu" /></button>
+            <b>@biz.Name</b>
+        </div>
+
+        <aside class="rail" @onclick="() => navOpen = false">
+            <a class="rail-brand" href="/app">
+                <span class="biz-mark">@Fmt.Initials(biz.Name)</span>
+                <div><b>@biz.Name</b><small>Bookly</small></div>
+            </a>
+            <nav aria-label="Dashboard">
+                <NavLink class="rail-link" href="/app" Match="NavLinkMatch.All"><Icon Name="home" /> Overview</NavLink>
+                <NavLink class="rail-link" href="/app/calendar"><Icon Name="calendar" /> Calendar</NavLink>
+                <NavLink class="rail-link" href="/app/bookings"><Icon Name="list" /> Bookings</NavLink>
+                <NavLink class="rail-link" href="/app/services"><Icon Name="layers" /> Services</NavLink>
+                <NavLink class="rail-link" href="/app/staff"><Icon Name="users" /> Staff</NavLink>
+                <NavLink class="rail-link" href="/app/settings"><Icon Name="settings" /> Settings</NavLink>
+            </nav>
+            <div class="rail-foot">
+                <a class="rail-link" href="/b/@biz.Slug" target="_blank" rel="noopener"><Icon Name="external" /> Booking page</a>
+                <div class="rail-user">
+                    <span class="avatar">@Fmt.Initials(workspace.OwnerName)</span>
+                    <span>@workspace.OwnerName</span>
+                    <form method="post" action="/account/logout">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="returnUrl" value="/" />
+                        <button type="submit" class="icon-btn" title="Sign out" aria-label="Sign out"><Icon Name="logout" /></button>
+                    </form>
+                </div>
+            </div>
+        </aside>
+
+        <main class="main">
+            <CascadingValue Value="workspace" IsFixed="true">
+                @Body
+            </CascadingValue>
+        </main>
+
+        <div class="toasts" aria-live="polite">
+            @foreach (var t in toasts)
+            {
+                <div class="toast @(t.Ok ? "ok" : "")" @key="t.Id">
+                    <i class="dot"></i>
+                    <div><b>@t.Title</b>@if (t.Text is not null) {<span>@t.Text</span>}</div>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+<div id="blazor-error-ui" data-nosnippet>
+    Something went wrong.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss" role="button" aria-label="Dismiss">✕</span>
+</div>
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private Workspace? workspace;
+    private readonly List<Toast> toasts = [];
+    private bool navOpen;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState).User;
+        await using var db = await Dbs.OpenUnscopedAsync();
+        var business = await db.Businesses.AsNoTracking().FirstOrDefaultAsync(b => b.Id == user.BusinessId());
+        if (business is null)
+        {
+            Nav.NavigateTo("/login", forceLoad: true);
+            return;
+        }
+
+        workspace = new Workspace(business, user.DisplayName());
+        workspace.Toasted += ShowToast;
+        workspace.BusinessChanged += () => InvokeAsync(StateHasChanged);
+        Events.Changed += OnBookingChanged;
+    }
+
+    private void OnBookingChanged(BookingChanged change)
+    {
+        if (workspace is null || change.BusinessId != workspace.Business.Id) return;
+        _ = InvokeAsync(async () =>
+        {
+            workspace.RaiseBookingChanged(change);
+            if (change.Change != BookingChange.Created) return;
+
+            await using var db = await Dbs.OpenAsync(workspace.Business.Id);
+            var b = await db.Bookings.AsNoTracking().FirstOrDefaultAsync(x => x.Id == change.BookingId);
+            if (b is not null)
+                ShowToast(new Toast("New booking", $"{b.CustomerName} · {b.ServiceName} · {Fmt.When(workspace.Business, b.StartUtc)}", false, Guid.NewGuid()));
+        });
+    }
+
+    private void ShowToast(Toast toast)
+    {
+        _ = InvokeAsync(async () =>
+        {
+            toasts.Add(toast);
+            if (toasts.Count > 3) toasts.RemoveAt(0);
+            StateHasChanged();
+            await Task.Delay(5000);
+            toasts.Remove(toast);
+            StateHasChanged();
+        });
+    }
+
+    public void Dispose()
+    {
+        Events.Changed -= OnBookingChanged;
+        if (workspace is not null) workspace.Toasted -= ShowToast;
+    }
+}

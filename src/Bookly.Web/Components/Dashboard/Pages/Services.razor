@@ -1,0 +1,215 @@
+@page "/app/services"
+@inherits DashboardPage
+@using System.ComponentModel.DataAnnotations
+
+<PageTitle>Services · @Business.Name</PageTitle>
+
+<div class="page-head">
+    <div>
+        <h1>Services</h1>
+        <p>What customers can book, how long it takes and what it costs.</p>
+    </div>
+    <div class="page-actions">
+        <button type="button" class="btn btn-primary" @onclick="() => Edit(null)"><Icon Name="plus" /> New service</button>
+    </div>
+</div>
+
+<section class="panel">
+    @if (services.Count == 0)
+    {
+        <div class="empty"><b>No services yet</b>Add the first thing customers can book.</div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="list">
+                <thead>
+                    <tr><th>Service</th><th>Length</th><th>Clean-up</th><th>Price</th><th>Who does it</th><th>Online</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var s in services)
+                    {
+                        <tr @key="s.Id" class="@(s.IsActive ? "" : "inactive")" @onclick="() => Edit(s)">
+                            <td>@s.Name@if (s.Description is { } d) {<small>@d</small>}</td>
+                            <td class="num">@Fmt.Minutes(s.DurationMinutes)</td>
+                            <td class="num">@(s.BufferMinutes == 0 ? "–" : Fmt.Minutes(s.BufferMinutes))</td>
+                            <td class="num">@Fmt.Money(s.Price, Business.Currency)</td>
+                            <td>@(s.Staff.Count == 0 ? "Nobody yet" : string.Join(", ", s.Staff.OrderBy(m => m.Name).Select(m => m.Name)))</td>
+                            <td>@if (s.IsActive) {<span class="badge Completed">Bookable</span>} else {<span class="badge Cancelled">Hidden</span>}</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+<Drawer Open="editing is not null" Title="@(editingId is null ? "New service" : "Edit service")" OnClose="() => editing = null">
+    <ChildContent>
+        @if (editing is not null)
+        {
+            @if (error is not null)
+            {
+                <div class="callout error">@error</div>
+            }
+            <EditForm Model="editing" OnValidSubmit="SaveAsync" id="service-form" class="stack">
+                <DataAnnotationsValidator />
+                <div class="field">
+                    <label for="svc-name">Name</label>
+                    <InputText id="svc-name" @bind-Value="editing.Name" />
+                    <ValidationMessage For="() => editing.Name" />
+                </div>
+                <div class="field">
+                    <label for="svc-desc">Short description</label>
+                    <InputText id="svc-desc" @bind-Value="editing.Description" placeholder="Shown under the name on the booking page" />
+                </div>
+                <div class="grid-2">
+                    <div class="field">
+                        <label for="svc-len">Length</label>
+                        <InputSelect id="svc-len" @bind-Value="editing.DurationMinutes">
+                            @foreach (var m in Lengths)
+                            {
+                                <option value="@m">@Fmt.Minutes(m)</option>
+                            }
+                        </InputSelect>
+                    </div>
+                    <div class="field">
+                        <label for="svc-buffer">Clean-up after</label>
+                        <InputSelect id="svc-buffer" @bind-Value="editing.BufferMinutes">
+                            @foreach (var m in Buffers)
+                            {
+                                <option value="@m">@(m == 0 ? "None" : Fmt.Minutes(m))</option>
+                            }
+                        </InputSelect>
+                    </div>
+                </div>
+                <div class="field">
+                    <label for="svc-price">Price (@Business.Currency)</label>
+                    <InputNumber id="svc-price" @bind-Value="editing.Price" min="0" step="any" />
+                    <ValidationMessage For="() => editing.Price" />
+                </div>
+                <div class="field">
+                    <span class="label">Who does it</span>
+                    <div class="chips">
+                        @foreach (var m in staff)
+                        {
+                            var on = editing.StaffIds.Contains(m.Id);
+                            <button type="button" class="chip @(on ? "on" : "")" aria-pressed="@on" @onclick="() => Toggle(m.Id)">
+                                @if (on) { <Icon Name="check" /> } @m.Name
+                            </button>
+                        }
+                    </div>
+                    <span class="hint">Only these people are offered for this service.</span>
+                </div>
+                <label class="check">
+                    <span class="switch"><InputCheckbox @bind-Value="editing.IsActive" /><span></span></span>
+                    Bookable online
+                </label>
+            </EditForm>
+        }
+    </ChildContent>
+    <Footer>
+        <button type="button" class="btn btn-quiet left" @onclick="() => editing = null">Cancel</button>
+        <button type="submit" form="service-form" class="btn btn-primary" disabled="@busy">Save service</button>
+    </Footer>
+</Drawer>
+
+@code {
+    private static readonly int[] Lengths = [15, 20, 30, 45, 60, 75, 90, 120, 150, 180, 240];
+    private static readonly int[] Buffers = [0, 5, 10, 15, 20, 30];
+
+    private List<Service> services = [];
+    private List<StaffMember> staff = [];
+    private ServiceForm? editing;
+    private Guid? editingId;
+    private bool busy;
+    private string? error;
+
+    protected override async Task LoadAsync()
+    {
+        await using var db = await OpenDbAsync();
+        services = await db.Services.AsNoTracking().Include(s => s.Staff)
+            .OrderByDescending(s => s.IsActive).ThenBy(s => s.SortOrder).ThenBy(s => s.Name).ToListAsync();
+        staff = await db.Staff.AsNoTracking().Where(m => m.IsActive).OrderBy(m => m.Name).ToListAsync();
+    }
+
+    private void Edit(Service? s)
+    {
+        error = null;
+        editingId = s?.Id;
+        editing = s is null
+            ? new ServiceForm { StaffIds = staff.Select(m => m.Id).ToHashSet() }
+            : new ServiceForm
+            {
+                Name = s.Name,
+                Description = s.Description,
+                DurationMinutes = s.DurationMinutes,
+                BufferMinutes = s.BufferMinutes,
+                Price = s.Price,
+                IsActive = s.IsActive,
+                StaffIds = s.Staff.Select(m => m.Id).ToHashSet(),
+            };
+        if (!Lengths.Contains(editing.DurationMinutes)) editing.DurationMinutes = 30;
+    }
+
+    private void Toggle(Guid id)
+    {
+        if (!editing!.StaffIds.Remove(id)) editing.StaffIds.Add(id);
+    }
+
+    private async Task SaveAsync()
+    {
+        if (editing is null) return;
+        busy = true;
+        try
+        {
+            await using var db = await OpenDbAsync();
+            Service service;
+            if (editingId is { } id)
+            {
+                service = await db.Services.Include(s => s.Staff).FirstAsync(s => s.Id == id);
+                service.Update(editing.Name, editing.Description, editing.DurationMinutes, editing.Price, editing.BufferMinutes);
+            }
+            else
+            {
+                service = new Service(Business.Id, editing.Name, editing.DurationMinutes, editing.Price);
+                service.Update(editing.Name, editing.Description, editing.DurationMinutes, editing.Price, editing.BufferMinutes);
+                service.SortOrder = services.Count;
+                db.Services.Add(service);
+            }
+            service.IsActive = editing.IsActive;
+
+            var chosen = await db.Staff.Where(m => editing.StaffIds.Contains(m.Id)).ToListAsync();
+            service.Staff.RemoveAll(m => !editing.StaffIds.Contains(m.Id));
+            service.Staff.AddRange(chosen.Where(m => service.Staff.All(x => x.Id != m.Id)));
+
+            await db.SaveChangesAsync();
+            Workspace.Toast(editingId is null ? "Service added" : "Service saved");
+            editing = null;
+            await LoadAsync();
+        }
+        catch (ArgumentException ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private sealed class ServiceForm
+    {
+        [Required(ErrorMessage = "Give the service a name.")]
+        [StringLength(80)]
+        public string Name { get; set; } = "";
+        [StringLength(300)]
+        public string? Description { get; set; }
+        public int DurationMinutes { get; set; } = 30;
+        public int BufferMinutes { get; set; }
+        [Range(0, 1_000_000, ErrorMessage = "Price can't be negative.")]
+        public decimal Price { get; set; }
+        public bool IsActive { get; set; } = true;
+        public HashSet<Guid> StaffIds { get; set; } = [];
+    }
+}

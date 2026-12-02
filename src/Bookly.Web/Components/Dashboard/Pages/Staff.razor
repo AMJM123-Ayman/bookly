@@ -1,0 +1,362 @@
+@page "/app/staff"
+@inherits DashboardPage
+@using System.ComponentModel.DataAnnotations
+
+<PageTitle>Staff · @Business.Name</PageTitle>
+
+<div class="page-head">
+    <div>
+        <h1>Staff</h1>
+        <p>Who works when, and what they can be booked for.</p>
+    </div>
+    <div class="page-actions">
+        <button type="button" class="btn btn-primary" @onclick="() => EditAsync(null)"><Icon Name="plus" /> Add person</button>
+    </div>
+</div>
+
+@if (people.Count == 0)
+{
+    <div class="panel"><div class="empty"><b>No one here yet</b>Add yourself or your team so customers have someone to book.</div></div>
+}
+else
+{
+    <div class="people">
+        @foreach (var m in people)
+        {
+            var days = m.Hours.Select(h => h.Day).ToHashSet();
+            <button type="button" class="person @(m.IsActive ? "" : "inactive")" @key="m.Id" @onclick="() => EditAsync(m)">
+                <header>
+                    <span class="avatar">@Fmt.Initials(m.Name)</span>
+                    <div><b>@m.Name</b><small>@(m.Title ?? "Staff")@(m.IsActive ? "" : " · not bookable")</small></div>
+                </header>
+                <div class="week">
+                    @foreach (var d in WeekOrder)
+                    {
+                        <span class="@(days.Contains(d) ? "on" : "")" title="@d">@Fmt.DayLetter(d)</span>
+                    }
+                </div>
+                <small class="muted">@HoursSummary(m) · @m.Services.Count @(m.Services.Count == 1 ? "service" : "services")</small>
+            </button>
+        }
+    </div>
+}
+
+<Drawer Open="form is not null" Title="@(editingId is null ? "Add person" : form?.Name ?? "")" Wide="true" OnClose="() => form = null">
+    <ChildContent>
+        @if (form is not null)
+        {
+            @if (error is not null)
+            {
+                <div class="callout error">@error</div>
+            }
+            <EditForm Model="form" OnValidSubmit="SaveAsync" id="staff-form" class="stack">
+                <DataAnnotationsValidator />
+                <div class="grid-2">
+                    <div class="field">
+                        <label for="st-name">Name</label>
+                        <InputText id="st-name" @bind-Value="form.Name" />
+                        <ValidationMessage For="() => form.Name" />
+                    </div>
+                    <div class="field">
+                        <label for="st-title">Role</label>
+                        <InputText id="st-title" @bind-Value="form.Title" placeholder="e.g. Dentist, Stylist" />
+                    </div>
+                </div>
+
+                <div class="field">
+                    <span class="label">Can be booked for</span>
+                    <div class="chips">
+                        @foreach (var s in services)
+                        {
+                            var on = form.ServiceIds.Contains(s.Id);
+                            <button type="button" class="chip @(on ? "on" : "")" aria-pressed="@on" @onclick="() => ToggleService(s.Id)">
+                                @if (on) { <Icon Name="check" /> } @s.Name
+                            </button>
+                        }
+                    </div>
+                </div>
+
+                <div class="field">
+                    <span class="label">Weekly hours</span>
+                    <div class="hours">
+                        @foreach (var row in form.Days)
+                        {
+                            <div class="hours-row">
+                                <label class="check"><input type="checkbox" @bind="row.Works" /> @row.Day.ToString()[..3]</label>
+                                @if (row.Works)
+                                {
+                                    <div class="hours-blocks">
+                                        <input type="time" aria-label="@row.Day start" @bind="row.Start1" />
+                                        <span class="to">to</span>
+                                        <input type="time" aria-label="@row.Day end" @bind="row.End1" />
+                                        @if (row.Split)
+                                        {
+                                            <span class="gap"></span>
+                                            <input type="time" aria-label="@row.Day second start" @bind="row.Start2" />
+                                            <span class="to">to</span>
+                                            <input type="time" aria-label="@row.Day second end" @bind="row.End2" />
+                                            <button type="button" class="icon-btn" title="Remove break" aria-label="Remove break" @onclick="() => row.Split = false"><Icon Name="x" /></button>
+                                        }
+                                        else
+                                        {
+                                            <button type="button" class="btn btn-sm btn-quiet" @onclick="() => AddBreak(row)">Add break</button>
+                                        }
+                                    </div>
+                                }
+                                else
+                                {
+                                    <span class="closed">Day off</span>
+                                }
+                            </div>
+                        }
+                    </div>
+                    <button type="button" class="btn btn-sm btn-quiet start-self" @onclick="CopyFirstDay">Copy first working day to all</button>
+                </div>
+
+                <label class="check">
+                    <span class="switch"><InputCheckbox @bind-Value="form.IsActive" /><span></span></span>
+                    Can be booked
+                </label>
+            </EditForm>
+
+            @if (editingId is not null)
+            {
+                <div>
+                    <div class="section-label">Time off</div>
+                    @if (timeOff.Count == 0)
+                    {
+                        <p class="note">Nothing planned.</p>
+                    }
+                    else
+                    {
+                        <div class="stack tight">
+                            @foreach (var t in timeOff)
+                            {
+                                <div class="share">
+                                    <code>@TimeOffLabel(t)</code>
+                                    <button type="button" class="icon-btn" aria-label="Remove time off" @onclick="() => RemoveTimeOffAsync(t.Id)"><Icon Name="x" /></button>
+                                </div>
+                            }
+                        </div>
+                    }
+                    <div class="timeoff-add">
+                        <div class="field"><label for="to-from">From</label><input id="to-from" type="date" @bind="offFrom" /></div>
+                        <div class="field"><label for="to-to">To</label><input id="to-to" type="date" @bind="offTo" /></div>
+                        <div class="field"><label for="to-why">Reason</label><input id="to-why" @bind="offReason" placeholder="Holiday" /></div>
+                        <button type="button" class="btn btn-secondary" @onclick="AddTimeOffAsync">Add</button>
+                    </div>
+                </div>
+            }
+        }
+    </ChildContent>
+    <Footer>
+        <button type="button" class="btn btn-quiet left" @onclick="() => form = null">Cancel</button>
+        <button type="submit" form="staff-form" class="btn btn-primary" disabled="@busy">Save</button>
+    </Footer>
+</Drawer>
+
+@code {
+    private List<StaffMember> people = [];
+    private List<Service> services = [];
+    private List<TimeOff> timeOff = [];
+    private StaffForm? form;
+    private Guid? editingId;
+    private bool busy;
+    private string? error;
+    private DateOnly offFrom, offTo;
+    private string? offReason;
+
+    private IEnumerable<DayOfWeek> WeekOrder
+    {
+        get
+        {
+            var first = TimeZones.WorkWeek(Business.TimeZoneId).First() == DayOfWeek.Sunday ? DayOfWeek.Saturday : DayOfWeek.Monday;
+            return Enumerable.Range(0, 7).Select(i => (DayOfWeek)(((int)first + i) % 7));
+        }
+    }
+
+    protected override async Task LoadAsync()
+    {
+        await using var db = await OpenDbAsync();
+        people = await db.Staff.AsNoTracking().Include(m => m.Hours).Include(m => m.Services)
+            .OrderByDescending(m => m.IsActive).ThenBy(m => m.Name).ToListAsync();
+        services = await db.Services.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Name).ToListAsync();
+    }
+
+    private string HoursSummary(StaffMember m)
+    {
+        if (m.Hours.Count == 0) return "No hours set";
+        var first = m.Hours.Min(h => h.Start);
+        var last = m.Hours.Max(h => h.End);
+        var days = m.Hours.Select(h => h.Day).Distinct().Count();
+        return $"{days} {(days == 1 ? "day" : "days")}, {Fmt.Time(first)}–{Fmt.Time(last)}";
+    }
+
+    private async Task EditAsync(StaffMember? m)
+    {
+        error = null;
+        editingId = m?.Id;
+        form = new StaffForm
+        {
+            Name = m?.Name ?? "",
+            Title = m?.Title,
+            IsActive = m?.IsActive ?? true,
+            ServiceIds = m?.Services.Select(s => s.Id).ToHashSet() ?? services.Select(s => s.Id).ToHashSet(),
+            Days = WeekOrder.Select(d =>
+            {
+                var blocks = m?.Hours.Where(h => h.Day == d).OrderBy(h => h.Start).ToList() ?? [];
+                var defaultDay = m is null && TimeZones.WorkWeek(Business.TimeZoneId).Contains(d);
+                return new DayRow
+                {
+                    Day = d,
+                    Works = blocks.Count > 0 || defaultDay,
+                    Start1 = blocks.ElementAtOrDefault(0)?.Start ?? new TimeOnly(9, 0),
+                    End1 = blocks.ElementAtOrDefault(0)?.End ?? new TimeOnly(17, 0),
+                    Split = blocks.Count > 1,
+                    Start2 = blocks.ElementAtOrDefault(1)?.Start ?? new TimeOnly(14, 0),
+                    End2 = blocks.ElementAtOrDefault(1)?.End ?? new TimeOnly(18, 0),
+                };
+            }).ToList(),
+        };
+        offFrom = offTo = Today;
+        offReason = null;
+        await LoadTimeOffAsync();
+    }
+
+    private async Task LoadTimeOffAsync()
+    {
+        if (editingId is not { } id)
+        {
+            timeOff = [];
+            return;
+        }
+        await using var db = await OpenDbAsync();
+        var now = Now;
+        timeOff = await db.TimeOff.AsNoTracking().Where(t => t.StaffMemberId == id && t.EndUtc > now).OrderBy(t => t.StartUtc).ToListAsync();
+    }
+
+    private string TimeOffLabel(TimeOff t)
+    {
+        var from = Business.LocalDay(t.StartUtc);
+        var to = Business.LocalDay(t.EndUtc.AddMinutes(-1));
+        var range = from == to ? Fmt.Day(from) : $"{Fmt.Day(from)} – {Fmt.Day(to)}";
+        return t.Reason is null ? range : $"{range} · {t.Reason}";
+    }
+
+    private static void AddBreak(DayRow row)
+    {
+        // Split the day around a one-hour break in the middle.
+        var mid = row.Start1.AddMinutes((row.End1 - row.Start1).TotalMinutes / 2);
+        var breakStart = new TimeOnly(mid.Hour, 0);
+        row.Start2 = breakStart.AddHours(1);
+        row.End2 = row.End1;
+        row.End1 = breakStart;
+        row.Split = true;
+    }
+
+    private void CopyFirstDay()
+    {
+        if (form?.Days.FirstOrDefault(d => d.Works) is not { } source) return;
+        foreach (var d in form.Days.Where(d => d.Works))
+            (d.Start1, d.End1, d.Split, d.Start2, d.End2) = (source.Start1, source.End1, source.Split, source.Start2, source.End2);
+    }
+
+    private void ToggleService(Guid id)
+    {
+        if (!form!.ServiceIds.Remove(id)) form.ServiceIds.Add(id);
+    }
+
+    private async Task SaveAsync()
+    {
+        if (form is null) return;
+        busy = true;
+        error = null;
+        try
+        {
+            await using var db = await OpenDbAsync();
+            StaffMember member;
+            if (editingId is { } id)
+            {
+                member = await db.Staff.Include(m => m.Hours).Include(m => m.Services).FirstAsync(m => m.Id == id);
+                member.Rename(form.Name, form.Title);
+            }
+            else
+            {
+                member = new StaffMember(Business.Id, form.Name, form.Title);
+                db.Staff.Add(member);
+            }
+
+            member.IsActive = form.IsActive;
+            member.SetHours(form.Days.Where(d => d.Works).SelectMany(d => d.Split
+                ? new[] { (d.Day, d.Start1, d.End1), (d.Day, d.Start2, d.End2) }
+                : [(d.Day, d.Start1, d.End1)]));
+            member.TouchSchedule();
+
+            var chosen = await db.Services.Where(s => form.ServiceIds.Contains(s.Id)).ToListAsync();
+            member.Services.RemoveAll(s => !form.ServiceIds.Contains(s.Id));
+            member.Services.AddRange(chosen.Where(s => member.Services.All(x => x.Id != s.Id)));
+
+            await db.SaveChangesAsync();
+            Workspace.Toast(editingId is null ? $"{member.Name} added" : "Saved");
+            form = null;
+            await LoadAsync();
+        }
+        catch (ArgumentException ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task AddTimeOffAsync()
+    {
+        if (editingId is not { } id) return;
+        if (offTo < offFrom)
+        {
+            error = "Time off must end on or after the day it starts.";
+            return;
+        }
+        var start = SlotFinder.ToUtc(offFrom.ToDateTime(TimeOnly.MinValue), Business.Zone) ?? Now;
+        var end = SlotFinder.ToUtc(offTo.AddDays(1).ToDateTime(TimeOnly.MinValue), Business.Zone) ?? start.AddDays(1);
+
+        await using var db = await OpenDbAsync();
+        db.TimeOff.Add(new TimeOff(Business.Id, id, start, end, offReason));
+        await db.SaveChangesAsync();
+        offReason = null;
+        error = null;
+        await LoadTimeOffAsync();
+    }
+
+    private async Task RemoveTimeOffAsync(Guid timeOffId)
+    {
+        await using var db = await OpenDbAsync();
+        await db.TimeOff.Where(t => t.Id == timeOffId).ExecuteDeleteAsync();
+        await LoadTimeOffAsync();
+    }
+
+    private sealed class StaffForm
+    {
+        [Required(ErrorMessage = "Enter a name.")]
+        [StringLength(80)]
+        public string Name { get; set; } = "";
+        [StringLength(80)]
+        public string? Title { get; set; }
+        public bool IsActive { get; set; } = true;
+        public HashSet<Guid> ServiceIds { get; set; } = [];
+        public List<DayRow> Days { get; set; } = [];
+    }
+
+    private sealed class DayRow
+    {
+        public DayOfWeek Day { get; set; }
+        public bool Works { get; set; }
+        public TimeOnly Start1 { get; set; }
+        public TimeOnly End1 { get; set; }
+        public bool Split { get; set; }
+        public TimeOnly Start2 { get; set; }
+        public TimeOnly End2 { get; set; }
+    }
+}

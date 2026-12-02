@@ -1,0 +1,174 @@
+@page "/app/bookings"
+@inherits DashboardPage
+
+<PageTitle>Bookings · @Business.Name</PageTitle>
+
+<div class="page-head">
+    <div>
+        <h1>Bookings</h1>
+        <p>Every appointment, past and upcoming.</p>
+    </div>
+    <div class="page-actions">
+        <button type="button" class="btn btn-primary" @onclick="OpenNew"><Icon Name="plus" /> New booking</button>
+    </div>
+</div>
+
+<div class="filters">
+    <div class="segmented" role="group" aria-label="Show">
+        @foreach (var (key, label) in Tabs)
+        {
+            <button type="button" class="@(tab == key ? "on" : "")" aria-pressed="@(tab == key)" @onclick="() => SetTab(key)">@label</button>
+        }
+    </div>
+    <select class="input" aria-label="Staff member" value="@(staffFilter?.ToString() ?? "")" @onchange="OnStaffFilter">
+        <option value="">All staff</option>
+        @foreach (var (id, name) in staffNames)
+        {
+            <option value="@id">@name</option>
+        }
+    </select>
+    <input class="input" type="search" placeholder="Search name or email" aria-label="Search" value="@search"
+           @oninput="OnSearch" />
+</div>
+
+<section class="panel">
+    @if (rows.Count == 0)
+    {
+        <div class="empty"><b>Nothing here</b>@(string.IsNullOrWhiteSpace(search) ? "No bookings match these filters." : $"No bookings match \"{search}\".")</div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="list">
+                <thead>
+                    <tr><th>When</th><th>Customer</th><th>Service</th><th>With</th><th>Price</th><th>Status</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var b in rows)
+                    {
+                        <tr @key="b.Id" @onclick="() => Open(b.Id)">
+                            <td class="when"><span class="mono">@Fmt.Time(Business.ToLocal(b.StartUtc))</span><small>@Fmt.Day(Business.LocalDay(b.StartUtc))</small></td>
+                            <td>@b.CustomerName<small>@b.CustomerEmail</small></td>
+                            <td>@b.ServiceName</td>
+                            <td class="nowrap">@staffNames.GetValueOrDefault(b.StaffMemberId)</td>
+                            <td class="num">@Fmt.Money(b.Price, Business.Currency)</td>
+                            <td><span class="badge @b.Status">@Fmt.Status(b.Status)</span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="list-foot">
+            <span>Showing @rows.Count of @total</span>
+            @if (rows.Count < total)
+            {
+                <button type="button" class="btn btn-sm btn-secondary" @onclick="MoreAsync">Show more</button>
+            }
+        </div>
+    }
+</section>
+
+<BookingDrawer Business="Business" Open="drawerOpen" BookingId="drawerBooking" OnClose="() => drawerOpen = false" OnDone="DrawerDone" />
+
+@code {
+    private const int PageSize = 40;
+    private static readonly (string Key, string Label)[] Tabs = [("upcoming", "Upcoming"), ("past", "Past"), ("cancelled", "Cancelled"), ("all", "All")];
+
+    private string tab = "upcoming";
+    private Guid? staffFilter;
+    private string search = "";
+    private int take = PageSize, total;
+    private List<Booking> rows = [];
+    private Dictionary<Guid, string> staffNames = [];
+    private bool drawerOpen;
+    private Guid? drawerBooking;
+    private CancellationTokenSource? typing;
+
+    protected override async Task LoadAsync()
+    {
+        await using var db = await OpenDbAsync();
+        if (staffNames.Count == 0)
+            staffNames = await db.Staff.AsNoTracking().OrderBy(m => m.Name).ToDictionaryAsync(m => m.Id, m => m.Name);
+
+        var now = Now;
+        var q = db.Bookings.AsNoTracking();
+        q = tab switch
+        {
+            "upcoming" => q.Where(b => b.Status == BookingStatus.Confirmed && b.EndUtc >= now),
+            "past" => q.Where(b => b.Status != BookingStatus.Cancelled && b.EndUtc < now),
+            "cancelled" => q.Where(b => b.Status == BookingStatus.Cancelled),
+            _ => q,
+        };
+        if (staffFilter is { } sid) q = q.Where(b => b.StaffMemberId == sid);
+        if (search.Trim() is { Length: > 0 } term)
+        {
+            var t = term.ToLowerInvariant();
+            q = q.Where(b => b.CustomerName.ToLower().Contains(t) || b.CustomerEmail.ToLower().Contains(t));
+        }
+
+        total = await q.CountAsync();
+        q = tab == "upcoming" ? q.OrderBy(b => b.StartUtc) : q.OrderByDescending(b => b.StartUtc);
+        rows = await q.Take(take).ToListAsync();
+    }
+
+    private async Task SetTab(string key)
+    {
+        tab = key;
+        take = PageSize;
+        await LoadAsync();
+    }
+
+    private async Task OnStaffFilter(ChangeEventArgs e)
+    {
+        staffFilter = Guid.TryParse(e.Value?.ToString(), out var id) ? id : null;
+        take = PageSize;
+        await LoadAsync();
+    }
+
+    // Wait for a short pause in typing before querying.
+    private async Task OnSearch(ChangeEventArgs e)
+    {
+        search = e.Value?.ToString() ?? "";
+        typing?.Cancel();
+        typing = new CancellationTokenSource();
+        try
+        {
+            await Task.Delay(250, typing.Token);
+            take = PageSize;
+            await LoadAsync();
+        }
+        catch (TaskCanceledException) { }
+    }
+
+    private async Task MoreAsync()
+    {
+        take += PageSize;
+        await LoadAsync();
+    }
+
+    private void Open(Guid id)
+    {
+        drawerBooking = id;
+        drawerOpen = true;
+    }
+
+    private void OpenNew()
+    {
+        drawerBooking = null;
+        drawerOpen = true;
+    }
+
+    private async Task DrawerDone(string message)
+    {
+        drawerOpen = false;
+        Workspace.Toast(message);
+        await LoadAsync();
+    }
+
+    public override void Dispose()
+    {
+        typing?.Cancel();
+        typing?.Dispose();
+        base.Dispose();
+    }
+}

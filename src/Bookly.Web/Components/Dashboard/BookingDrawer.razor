@@ -1,0 +1,328 @@
+@using Bookly.Web.Components.Public
+@inject TenantDb Dbs
+@inject BookingService Bookings
+
+<Drawer Open="Open" Title="@Title" OnClose="CloseAsync" Wide="mode != Mode.View">
+    <ChildContent>
+        @if (error is not null)
+        {
+            <div class="callout error">@error</div>
+        }
+
+        @switch (mode)
+        {
+            case Mode.View when booking is not null:
+                <div class="booking-head">
+                    <div>
+                        <b>@booking.CustomerName</b>
+                        <small>@booking.ServiceName · @Fmt.Minutes((int)booking.Duration.TotalMinutes)</small>
+                    </div>
+                    <span class="badge @booking.Status">@Fmt.Status(booking.Status)</span>
+                </div>
+                <dl class="facts">
+                    <dt>When</dt><dd>@Fmt.LongDay(Business.LocalDay(booking.StartUtc)), @Fmt.Range(Business, booking.StartUtc, booking.EndUtc)</dd>
+                    <dt>With</dt><dd>@booking.StaffMember?.Name</dd>
+                    <dt>Price</dt><dd class="mono">@Fmt.Money(booking.Price, Business.Currency)</dd>
+                    <dt>Email</dt><dd><a href="mailto:@booking.CustomerEmail">@booking.CustomerEmail</a></dd>
+                    @if (booking.CustomerPhone is { } phone)
+                    {
+                        <dt>Phone</dt><dd><a href="tel:@phone.Replace(" ", "")">@phone</a></dd>
+                    }
+                    @if (booking.Notes is { } notes)
+                    {
+                        <dt>Notes</dt><dd>@notes</dd>
+                    }
+                    <dt>Booked</dt><dd class="muted">@Fmt.When(Business, booking.CreatedAt)</dd>
+                    @if (booking.CancelledAt is { } cancelledAt)
+                    {
+                        <dt>Cancelled</dt><dd class="muted">@Fmt.When(Business, cancelledAt)</dd>
+                    }
+                </dl>
+                @if (confirmCancel)
+                {
+                    <div class="callout warn">Cancel this booking? @booking.CustomerName gets an email, and the time opens up again.</div>
+                }
+                break;
+
+            case Mode.Move when booking is not null:
+                <div class="callout">Moving <b>@booking.CustomerName</b>'s @booking.ServiceName from @Fmt.When(Business, booking.StartUtc). They'll get an email with the new time.</div>
+                <div class="field">
+                    <span class="label">With</span>
+                    <div class="chips">
+                        @foreach (var m in eligible)
+                        {
+                            <button type="button" class="chip @(staffId == m.Id ? "on" : "")" @onclick="() => { staffId = m.Id; pickedTime = null; }">@m.Name</button>
+                        }
+                    </div>
+                </div>
+                <div class="book embed">
+                    <TimePicker Business="Business" ServiceId="booking.ServiceId" StaffId="staffId" IgnoreBookingId="booking.Id"
+                                Selected="pickedTime" OnPick="s => pickedTime = s.StartUtc" OnSelectedTaken="() => pickedTime = null" />
+                </div>
+                break;
+
+            case Mode.New:
+                <div class="grid-2">
+                    <div class="field">
+                        <label for="nb-service">Service</label>
+                        <select id="nb-service" value="@serviceId" @onchange="OnServiceChangedAsync">
+                            @foreach (var s in services)
+                            {
+                                <option value="@s.Id">@s.Name · @Fmt.Minutes(s.DurationMinutes)</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="nb-staff">With</label>
+                        <select id="nb-staff" value="@(staffId?.ToString() ?? "")" @onchange="OnStaffChanged">
+                            <option value="">Anyone available</option>
+                            @foreach (var m in eligible)
+                            {
+                                <option value="@m.Id">@m.Name</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+                @if (serviceId != Guid.Empty)
+                {
+                    <div class="book embed">
+                        <TimePicker Business="Business" ServiceId="serviceId" StaffId="staffId" Selected="pickedTime"
+                                    OnPick="s => pickedTime = s.StartUtc" OnSelectedTaken="() => pickedTime = null" />
+                    </div>
+                }
+                <div class="section-label tight">Customer</div>
+                <EditForm EditContext="editContext" OnValidSubmit="CreateAsync" id="new-booking" class="stack">
+                    <DataAnnotationsValidator />
+                    <div class="field">
+                        <label for="nb-name">Name</label>
+                        <InputText id="nb-name" @bind-Value="form.Name" />
+                        <ValidationMessage For="() => form.Name" />
+                    </div>
+                    <div class="grid-2">
+                        <div class="field">
+                            <label for="nb-email">Email</label>
+                            <InputText id="nb-email" type="email" @bind-Value="form.Email" />
+                            <ValidationMessage For="() => form.Email" />
+                        </div>
+                        <div class="field">
+                            <label for="nb-phone">Phone</label>
+                            <InputText id="nb-phone" type="tel" @bind-Value="form.Phone" />
+                            <ValidationMessage For="() => form.Phone" />
+                        </div>
+                    </div>
+                    <div class="field">
+                        <label for="nb-notes">Notes</label>
+                        <InputTextArea id="nb-notes" @bind-Value="form.Notes" rows="2" />
+                    </div>
+                </EditForm>
+                break;
+        }
+    </ChildContent>
+    <Footer>
+        @switch (mode)
+        {
+            case Mode.View when booking is not null:
+                @if (confirmCancel)
+                {
+                    <button type="button" class="btn btn-quiet" @onclick="() => confirmCancel = false">Keep it</button>
+                    <button type="button" class="btn btn-danger" disabled="@busy" @onclick="CancelAsync">Cancel booking</button>
+                }
+                else
+                {
+                    @if (booking.CanCancel(Bookings.Now))
+                    {
+                        <button type="button" class="btn btn-danger left" @onclick="() => confirmCancel = true">Cancel</button>
+                        <button type="button" class="btn btn-secondary" @onclick="StartMove">Change time</button>
+                    }
+                    @if (booking.CanClose(Bookings.Now))
+                    {
+                        <button type="button" class="btn btn-secondary left" disabled="@busy" @onclick="() => MarkAsync(BookingStatus.NoShow)">No-show</button>
+                        <button type="button" class="btn btn-primary" disabled="@busy" @onclick="() => MarkAsync(BookingStatus.Completed)"><Icon Name="check" /> Completed</button>
+                    }
+                }
+                break;
+            case Mode.Move:
+                <button type="button" class="btn btn-quiet left" @onclick="() => mode = Mode.View">Back</button>
+                <button type="button" class="btn btn-primary" disabled="@(pickedTime is null || busy)" @onclick="MoveAsync">
+                    @(pickedTime is { } t ? $"Move to {Fmt.When(Business, t)}" : "Pick a time")
+                </button>
+                break;
+            case Mode.New:
+                <button type="button" class="btn btn-quiet left" @onclick="CloseAsync">Cancel</button>
+                <button type="submit" form="new-booking" class="btn btn-primary" disabled="@(pickedTime is null || busy)">
+                    @(pickedTime is { } nt ? $"Book {Fmt.When(Business, nt)}" : "Pick a time")
+                </button>
+                break;
+        }
+    </Footer>
+</Drawer>
+
+@code {
+    private enum Mode { View, Move, New }
+
+    [Parameter, EditorRequired] public Business Business { get; set; } = default!;
+    [Parameter] public bool Open { get; set; }
+    /// <summary>Show this booking. Leave empty to create a new one.</summary>
+    [Parameter] public Guid? BookingId { get; set; }
+    [Parameter] public Guid? NewForStaff { get; set; }
+    [Parameter] public DateTimeOffset? NewAt { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<string> OnDone { get; set; }
+
+    private Mode mode;
+    private Booking? booking;
+    private List<StaffMember> eligible = [];
+    private List<Service> services = [];
+    private Guid serviceId;
+    private Guid? staffId;
+    private DateTimeOffset? pickedTime;
+    private bool busy, confirmCancel;
+    private string? error;
+    private BookingForm form = new();
+    private EditContext editContext = new(new BookingForm());
+    private (bool, Guid?, Guid?, DateTimeOffset?) shownFor;
+
+    private string Title => mode switch
+    {
+        Mode.New => "New booking",
+        Mode.Move => "Change time",
+        _ => "Booking",
+    };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Open || shownFor == (Open, BookingId, NewForStaff, NewAt)) return;
+        shownFor = (Open, BookingId, NewForStaff, NewAt);
+        error = null;
+        confirmCancel = false;
+        pickedTime = null;
+
+        if (BookingId is { } id)
+        {
+            mode = Mode.View;
+            await LoadBookingAsync(id);
+        }
+        else
+        {
+            mode = Mode.New;
+            form = new BookingForm();
+            editContext = new EditContext(form);
+            await using var db = await Dbs.OpenAsync(Business.Id);
+            services = await db.Services.AsNoTracking().Where(s => s.IsActive).OrderBy(s => s.SortOrder).ThenBy(s => s.Name).ToListAsync();
+            var offered = NewForStaff is { } sid
+                ? await db.Staff.Where(m => m.Id == sid).SelectMany(m => m.Services.Select(s => s.Id)).ToListAsync()
+                : new List<Guid>();
+            serviceId = (services.FirstOrDefault(s => offered.Contains(s.Id)) ?? services.FirstOrDefault())?.Id ?? Guid.Empty;
+            await LoadEligibleAsync();
+            staffId = NewForStaff is { } s2 && eligible.Any(m => m.Id == s2) ? s2 : null;
+            pickedTime = NewAt;
+        }
+    }
+
+    private async Task LoadBookingAsync(Guid id)
+    {
+        await using var db = await Dbs.OpenAsync(Business.Id);
+        booking = await db.Bookings.AsNoTracking().Include(b => b.StaffMember).FirstOrDefaultAsync(b => b.Id == id);
+        if (booking is null) error = "This booking no longer exists.";
+    }
+
+    private async Task LoadEligibleAsync()
+    {
+        await using var db = await Dbs.OpenAsync(Business.Id);
+        var sid = mode == Mode.Move ? booking!.ServiceId : serviceId;
+        eligible = await db.Staff.AsNoTracking().Where(m => m.IsActive && m.Services.Any(s => s.Id == sid)).OrderBy(m => m.Name).ToListAsync();
+    }
+
+    private async Task OnServiceChangedAsync(ChangeEventArgs e)
+    {
+        serviceId = Guid.TryParse(e.Value?.ToString(), out var id) ? id : Guid.Empty;
+        pickedTime = null;
+        await LoadEligibleAsync();
+        if (staffId is { } s && eligible.All(m => m.Id != s)) staffId = null;
+    }
+
+    private void OnStaffChanged(ChangeEventArgs e)
+    {
+        staffId = Guid.TryParse(e.Value?.ToString(), out var id) ? id : null;
+        pickedTime = null;
+    }
+
+    private async Task StartMove()
+    {
+        mode = Mode.Move;
+        staffId = booking!.StaffMemberId;
+        pickedTime = null;
+        await LoadEligibleAsync();
+    }
+
+    private async Task MoveAsync()
+    {
+        if (pickedTime is not { } t || booking is null) return;
+        await RunAsync(async db => await Bookings.RescheduleAsync(db, Business, booking.Id, t, staffId, default) switch
+        {
+            Booked => "Booking moved",
+            SlotTaken => Fail("That time was just taken. Pick another."),
+            Rejected r => Fail(r.Reason),
+        });
+    }
+
+    private async Task CancelAsync()
+    {
+        if (booking is null) return;
+        await RunAsync(async db => await Bookings.CancelAsync(db, Business, booking.Id, default)
+            ? "Booking cancelled"
+            : Fail("This booking can't be cancelled any more."));
+    }
+
+    private async Task MarkAsync(BookingStatus outcome)
+    {
+        if (booking is null) return;
+        await RunAsync(async db => await Bookings.CloseAsync(db, Business, booking.Id, outcome, default)
+            ? outcome == BookingStatus.Completed ? "Marked as completed" : "Marked as no-show"
+            : Fail("That didn't work. Refresh and try again."));
+    }
+
+    private async Task CreateAsync()
+    {
+        if (pickedTime is not { } t) return;
+        await RunAsync(async db => await Bookings.BookAsync(db, Business,
+            new BookRequest(serviceId, staffId, t, new Customer(form.Name, form.Email, form.Phone, form.Notes)), default) switch
+        {
+            Booked => "Booking added",
+            SlotTaken => Fail("That time was just taken. Pick another."),
+            Rejected r => Fail(r.Reason),
+        });
+    }
+
+    private string? Fail(string message)
+    {
+        error = message;
+        pickedTime = null;
+        return null;
+    }
+
+    private async Task RunAsync(Func<BooklyDb, Task<string?>> action)
+    {
+        busy = true;
+        error = null;
+        try
+        {
+            await using var db = await Dbs.OpenAsync(Business.Id);
+            if (await action(db) is { } done)
+            {
+                shownFor = default;
+                await OnDone.InvokeAsync(done);
+            }
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task CloseAsync()
+    {
+        shownFor = default;
+        await OnClose.InvokeAsync();
+    }
+}

@@ -1,0 +1,192 @@
+@page "/app"
+@inherits DashboardPage
+@inject IJSRuntime JS
+
+<PageTitle>Overview · @Business.Name</PageTitle>
+
+<div class="page-head">
+    <div>
+        <h1>@Greeting, @Workspace.OwnerName.Split(' ')[0]</h1>
+        <p>@Fmt.LongDay(Today) · @Business.Name</p>
+    </div>
+    <div class="page-actions">
+        <a class="btn btn-secondary" href="/app/calendar"><Icon Name="calendar" /> Open calendar</a>
+        <button type="button" class="btn btn-primary" @onclick="() => OpenNew()"><Icon Name="plus" /> New booking</button>
+    </div>
+</div>
+
+<div class="kpis">
+    <div class="kpi" style="--i:0">
+        <span>Today</span>
+        <b>@todayCount</b>
+        <small>@(nextUp is { } n ? $"Next at {Fmt.Time(Business.ToLocal(n.StartUtc))}" : todayCount > 0 ? "All done for today" : "Nothing booked")</small>
+    </div>
+    <div class="kpi" style="--i:1">
+        <span>Next 7 days</span>
+        <b>@weekCount</b>
+        <small>@newToday new in the last 24 hours</small>
+    </div>
+    <div class="kpi" style="--i:2">
+        <span>Expected revenue</span>
+        <b>@Fmt.Money(weekRevenue, Business.Currency)</b>
+        <small>Next 7 days, confirmed bookings</small>
+    </div>
+    <div class="kpi" style="--i:3">
+        <span>No-show rate</span>
+        <b>@(closedVisits == 0 ? "–" : $"{noShows * 100.0 / closedVisits:0.#}%")</b>
+        <small>@noShows of @closedVisits visits, last 30 days</small>
+    </div>
+</div>
+
+<div class="overview">
+    <section class="panel">
+        <header class="panel-head">
+            <h2>Today's schedule</h2>
+            <span class="panel-meta mono">@todayList.Count bookings</span>
+        </header>
+        @if (todayList.Count == 0)
+        {
+            <div class="empty"><b>A quiet day</b>No bookings today. Share your booking page to fill it up.</div>
+        }
+        else
+        {
+            <ul class="agenda">
+                @foreach (var b in todayList)
+                {
+                    <li class="@(b.EndUtc < Now ? "past" : "")" @onclick="() => OpenBooking(b.Id)">
+                        <time>@Fmt.Time(Business.ToLocal(b.StartUtc))</time>
+                        <div>
+                            <b>@b.CustomerName</b>
+                            <small>@b.ServiceName · @staffNames.GetValueOrDefault(b.StaffMemberId)</small>
+                        </div>
+                        <span class="badge @b.Status">@Fmt.Status(b.Status)</span>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+
+    <div>
+        <section class="panel">
+            <header class="panel-head"><h2>Coming up</h2><span class="panel-meta">Bookings per day</span></header>
+            <div class="panel-body">
+                <div class="chart" role="img" aria-label="Bookings for the next seven days">
+                    @for (var i = 0; i < 7; i++)
+                    {
+                        var d = Today.AddDays(i);
+                        var count = perDay.GetValueOrDefault(d);
+                        <div class="col @(i == 0 ? "today" : "")">
+                            <b>@count</b>
+                            <div class="bar-track"><div class="bar" style="height:@(Height(count))%;--i:@i"></div></div>
+                            <span>@(i == 0 ? "Today" : Fmt.DayShort(d))</span>
+                        </div>
+                    }
+                </div>
+            </div>
+        </section>
+
+        <section class="panel">
+            <header class="panel-head"><h2>Your booking page</h2></header>
+            <div class="panel-body stack">
+                <p class="note">Put this link on Instagram, WhatsApp or Google Maps. Customers book without an account.</p>
+                <div class="share">
+                    <code>@PublicUrl</code>
+                    <button type="button" class="btn btn-sm btn-secondary" @onclick="CopyAsync"><Icon Name="copy" /> @(copied ? "Copied" : "Copy")</button>
+                    <a class="btn btn-sm btn-quiet" href="/b/@Business.Slug" target="_blank" rel="noopener" aria-label="Open booking page"><Icon Name="external" /></a>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+
+<BookingDrawer Business="Business" Open="drawerOpen" BookingId="drawerBooking" OnClose="() => drawerOpen = false" OnDone="DrawerDone" />
+
+@code {
+    private int todayCount, weekCount, newToday, noShows, closedVisits;
+    private decimal weekRevenue;
+    private Booking? nextUp;
+    private List<Booking> todayList = [];
+    private Dictionary<DateOnly, int> perDay = [];
+    private Dictionary<Guid, string> staffNames = [];
+    private bool drawerOpen, copied;
+    private Guid? drawerBooking;
+
+    [Inject] private NavigationManager Nav { get; set; } = default!;
+
+    private string PublicUrl => $"{Nav.BaseUri.TrimEnd('/')}/b/{Business.Slug}";
+
+    private string Greeting => Business.ToLocal(Now).Hour switch
+    {
+        < 12 => "Good morning",
+        < 18 => "Good afternoon",
+        _ => "Good evening",
+    };
+
+    protected override async Task LoadAsync()
+    {
+        await using var db = await OpenDbAsync();
+        var from = Now.AddDays(-31);
+        var to = Now.AddDays(8);
+        var bookings = await db.Bookings.AsNoTracking()
+            .Where(b => b.StartUtc >= from && b.StartUtc < to)
+            .OrderBy(b => b.StartUtc)
+            .ToListAsync();
+        staffNames = await db.Staff.AsNoTracking().ToDictionaryAsync(m => m.Id, m => m.Name);
+
+        var live = bookings.Where(b => b.Status != BookingStatus.Cancelled).ToList();
+        todayList = live.Where(b => Business.LocalDay(b.StartUtc) == Today).ToList();
+        todayCount = todayList.Count;
+        nextUp = todayList.FirstOrDefault(b => b.StartUtc > Now && b.IsActive);
+
+        var week = live.Where(b => Business.LocalDay(b.StartUtc) is var d && d >= Today && d < Today.AddDays(7)).ToList();
+        weekCount = week.Count;
+        weekRevenue = week.Where(b => b.IsActive).Sum(b => b.Price);
+        perDay = week.GroupBy(b => Business.LocalDay(b.StartUtc)).ToDictionary(g => g.Key, g => g.Count());
+        newToday = bookings.Count(b => b.CreatedAt > Now.AddHours(-24));
+
+        var closed = bookings.Where(b => b.StartUtc < Now && b.Status is BookingStatus.Completed or BookingStatus.NoShow).ToList();
+        closedVisits = closed.Count;
+        noShows = closed.Count(b => b.Status == BookingStatus.NoShow);
+    }
+
+    private double Height(int count)
+    {
+        var max = Math.Max(1, perDay.Values.DefaultIfEmpty(0).Max());
+        return count == 0 ? 2 : Math.Max(6, count * 100.0 / max);
+    }
+
+    private void OpenBooking(Guid id)
+    {
+        drawerBooking = id;
+        drawerOpen = true;
+    }
+
+    private void OpenNew()
+    {
+        drawerBooking = null;
+        drawerOpen = true;
+    }
+
+    private async Task DrawerDone(string message)
+    {
+        drawerOpen = false;
+        Workspace.Toast(message);
+        await LoadAsync();
+    }
+
+    private async Task CopyAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("bookly.copy", PublicUrl);
+        }
+        catch (JSException)
+        {
+            return; // clipboard blocked by the browser; the link is still visible to copy by hand
+        }
+        copied = true;
+        StateHasChanged();
+        await Task.Delay(1500);
+        copied = false;
+    }
+}
