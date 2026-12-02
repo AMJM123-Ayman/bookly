@@ -1,0 +1,7 @@
+﻿**/bin/
+**/obj/
+**/*.db*
+**/mail-outbox/
+.git/
+docs/
+tests/
