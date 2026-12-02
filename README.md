@@ -18,7 +18,7 @@ Booking systems are one of the most common requests I see from small businesses.
 - Change or cancel from a private link in the email.
 
 **For the business** (`/app`)
-- Day and week calendar, one column per staff member. New bookings appear live.
+- Day and week calendar, one column and one colour per staff member. Drag a booking to move it. New bookings appear live.
 - Bookings list with search and filters. Mark visits completed or no-show.
 - Services (length, price, clean-up time), staff (who does what, weekly hours, breaks, time off).
 - Settings: booking link, brand colour, time zone, minimum notice, how far ahead people can book.
@@ -36,6 +36,8 @@ Booking systems are one of the most common requests I see from small businesses.
 **One database, many businesses.** Services, staff, hours, time off and bookings all carry a `BusinessId`, and the `DbContext` filters on it in one place. The dashboard opens a context pinned to the signed-in owner's business, so a query can't reach another business's rows by accident. Tests try to.
 
 **Emails that don't get lost.** Confirmation, new-time, cancellation and reminder emails are written to an outbox table in the same transaction as the booking change, then sent by a background worker with retries. In development they're saved as `.eml` files in `mail-outbox/`.
+
+**Retries and more than one server.** `POST /bookings` takes an `Idempotency-Key` header, so a retried request returns the first booking instead of making a second. The reminder job and the email sender claim each row with a conditional update before touching it, so two app instances never send the same email.
 
 **Customer links without a lookup table.** The "change or cancel" link is the booking id plus an HMAC of it. Nothing extra is stored, every email can carry a working link, and a copy of the database alone can't make one.
 
@@ -79,7 +81,7 @@ The booking page has a JSON API next to it, so a website widget or mobile app ca
 GET    /api/v1/businesses/{slug}
 GET    /api/v1/businesses/{slug}/services
 GET    /api/v1/businesses/{slug}/availability?serviceId=&date=2026-12-07&staffId=
-POST   /api/v1/businesses/{slug}/bookings      201, or 409 if the slot was just taken
+POST   /api/v1/businesses/{slug}/bookings      201, or 409 if the slot was just taken (send Idempotency-Key to retry safely)
 GET    /api/v1/bookings/{token}
 DELETE /api/v1/bookings/{token}
 ```
@@ -107,7 +109,7 @@ tests/
 dotnet test
 ```
 
-42 tests. Integration tests run the real app against a throwaway SQLite file with a fake clock, so time-based rules (reminders, "can't cancel after it started") are tested without waiting.
+48 tests. Integration tests run the real app against a throwaway SQLite file with a fake clock, so time-based rules (reminders, "can't cancel after it started") are tested without waiting.
 
 ## Not done yet
 
