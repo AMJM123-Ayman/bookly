@@ -21,6 +21,11 @@ var builder = WebApplication.CreateBuilder(args);
 if (string.IsNullOrEmpty(builder.Configuration["Links:Secret"]) && builder.Configuration.GetValue<bool>("Demo:Enabled"))
     builder.Configuration["Links:Secret"] = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
 
+// Under IIS the working directory isn't the app's folder, so pin a relative SQLite path to the content root.
+var connection = builder.Configuration.GetConnectionString("Default") ?? "Data Source=bookly.db";
+if (connection.StartsWith("Data Source=", StringComparison.OrdinalIgnoreCase) && connection["Data Source=".Length..] is var file && !Path.IsPathRooted(file))
+    builder.Configuration["ConnectionStrings:Default"] = $"Data Source={Path.Combine(builder.Environment.ContentRootPath, file)}";
+
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.Configure<DemoOptions>(builder.Configuration.GetSection("Demo"));
 builder.Services.AddScoped<Onboarding>();
