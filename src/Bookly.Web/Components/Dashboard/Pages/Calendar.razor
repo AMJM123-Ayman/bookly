@@ -4,19 +4,28 @@
 
 <PageTitle>Calendar · @Business.Name</PageTitle>
 
-<h1 class="sr-only">Calendar</h1>
 <div class="cal-toolbar">
-    <button type="button" class="btn btn-secondary btn-sm" @onclick="() => Go(Today, week)">Today</button>
+    <h1>@Heading</h1>
     <button type="button" class="icon-btn" aria-label="Previous" @onclick="() => Go(day.AddDays(week ? -7 : -1), week)"><Icon Name="left" /></button>
+    <button type="button" class="btn btn-secondary btn-sm" @onclick="() => Go(Today, week)">Today</button>
     <button type="button" class="icon-btn" aria-label="Next" @onclick="() => Go(day.AddDays(week ? 7 : 1), week)"><Icon Name="right" /></button>
-    <h2>@Heading</h2>
     <span class="spacer"></span>
     <div class="segmented" role="group" aria-label="View">
         <button type="button" class="@(week ? "" : "on")" aria-pressed="@(!week)" @onclick="() => Go(day, false)">Day</button>
         <button type="button" class="@(week ? "on" : "")" aria-pressed="@week" @onclick="() => Go(day, true)">Week</button>
     </div>
-    <button type="button" class="btn btn-primary btn-sm" @onclick="() => OpenNew(null, null)"><Icon Name="plus" /> New booking</button>
+    <button type="button" class="btn btn-primary" @onclick="() => OpenNew(null, null)"><Icon Name="plus" /> New booking</button>
 </div>
+
+@if (week && people.Count > 0)
+{
+    <div class="cal-legend">
+        @foreach (var p in people.Values)
+        {
+            <span style="--c:@p.Color"><i></i>@p.Name</span>
+        }
+    </div>
+}
 
 @if (columns.Count == 0)
 {
@@ -24,22 +33,23 @@
 }
 else
 {
-    <div class="cal">
+    <div class="cal @(dragId is null ? "" : "dragging")">
         <div class="cal-scroll">
             <div class="cal-grid" style="--cols:@columns.Count;--hour:@(HourPx)px">
                 <div class="cal-corner"></div>
                 @foreach (var col in columns)
                 {
-                    <div class="cal-colhead @(week && col.IsToday ? "today" : "")">
+                    <div class="cal-colhead @(col.IsToday ? "today" : "")">
                         @if (week)
                         {
-                            <div><b>@Fmt.DayShort(col.Day) @col.Day.Day</b><small>@col.Day.ToString("MMMM", Fmt.En)</small></div>
+                            <span class="day-num">@col.Day.Day</span>
+                            <div><b>@col.Day.ToString("dddd", Fmt.En)</b><small>@col.Day.ToString("MMMM", Fmt.En)</small></div>
                             <span class="cal-week-count">@col.Events.Count</span>
                         }
                         else
                         {
-                            <span class="avatar">@Fmt.Initials(col.Title)</span>
-                            <div><b>@col.Title</b><small>@(col.Sub ?? "Staff")</small></div>
+                            <span class="avatar" style="--c:@col.Color">@Fmt.Initials(col.Title)</span>
+                            <div><b>@col.Title</b><small>@(col.Sub ?? "Staff") · @col.Events.Count booked</small></div>
                         }
                     </div>
                 }
@@ -53,7 +63,9 @@ else
 
                 @foreach (var col in columns)
                 {
-                    <div class="cal-col" style="height:@(TotalPx)px" @onclick="e => ClickColumn(col, e)">
+                    <div class="cal-col @(dropKey == col.Key ? "drop-target" : "")" style="height:@(TotalPx)px"
+                         @onclick="e => ClickColumn(col, e)"
+                         @ondragenter="() => dropKey = col.Key" @ondragover:preventDefault="true" @ondrop="e => DropAsync(col, e)">
                         @foreach (var (top, height) in col.Off)
                         {
                             <div class="cal-off" style="top:@(top)px;height:@(height)px"></div>
@@ -61,13 +73,16 @@ else
                         @foreach (var e in col.Events)
                         {
                             var b = e.Booking;
-                            <button type="button" class="cal-event @b.Status @(e.Height < 44 ? "short" : "") @(fresh.Contains(b.Id) ? "fresh" : "")" @key="b.Id"
-                                    style="top:@(e.Top)px;height:@(e.Height)px;left:calc(@(e.Left)% + 4px);width:calc(@(e.Width)% - 8px);right:auto"
+                            var movable = b.CanCancel(Now);
+                            <button type="button" @key="b.Id" draggable="@(movable ? "true" : "false")"
+                                    class="cal-event @b.Status @(e.Height < 44 ? "short" : "") @(b.IsActive && !movable ? "past" : "") @(fresh.Contains(b.Id) ? "fresh" : "") @(dragId == b.Id ? "lifted" : "")"
+                                    style="--c:@ColorOf(b.StaffMemberId);top:@(e.Top)px;height:@(e.Height)px;left:calc(@(e.Left)% + 4px);width:calc(@(e.Width)% - 8px)"
                                     @onclick="() => OpenBooking(b.Id)" @onclick:stopPropagation="true"
+                                    @ondragstart="a => DragStart(b, a)" @ondragend="DragEnd"
                                     title="@($"{b.CustomerName} · {b.ServiceName}")">
                                 <time>@Fmt.Time(Business.ToLocal(b.StartUtc))</time>
                                 <b>@b.CustomerName</b>
-                                <small>@b.ServiceName@(week ? $" · {Fmt.Initials(staffNames.GetValueOrDefault(b.StaffMemberId, ""))}" : "")</small>
+                                <small>@b.ServiceName</small>
                             </button>
                         }
                         @if (col.NowTop is { } y)
@@ -79,13 +94,13 @@ else
             </div>
         </div>
     </div>
+    <p class="cal-hint">Drag a booking to move it. Click an empty spot to add one.</p>
 }
 
 <BookingDrawer Business="Business" Open="drawerOpen" BookingId="drawerBooking" NewForStaff="newStaff" NewAt="newAt"
                OnClose="() => drawerOpen = false" OnDone="DrawerDone" />
-
 @code {
-    private const int HourPx = 60;
+    private const int HourPx = 72;
     private const double PxPerMin = HourPx / 60.0;
 
     [SupplyParameterFromQuery] public string? Date { get; set; }
@@ -96,7 +111,7 @@ else
     private string? loadedKey;
     private int startMin = 9 * 60, endMin = 17 * 60;
     private List<Column> columns = [];
-    private Dictionary<Guid, string> staffNames = [];
+    private Dictionary<Guid, (string Name, string Color)> people = [];
     private readonly HashSet<Guid> fresh = [];
 
     private bool drawerOpen;
@@ -132,7 +147,7 @@ else
 
         await using var db = await OpenDbAsync();
         var staff = await db.Staff.AsNoTracking().Include(m => m.Hours).Where(m => m.IsActive).OrderBy(m => m.Name).ToListAsync();
-        staffNames = staff.ToDictionary(m => m.Id, m => m.Name);
+        people = staff.ToDictionary(m => m.Id, m => (m.Name, m.Color));
 
         var from = SlotFinder.ToUtc(days[0].ToDateTime(TimeOnly.MinValue), Business.Zone) ?? Now;
         var to = from.AddDays(days.Count + 1);
@@ -152,11 +167,11 @@ else
         endMin = minutes.Count == 0 ? 17 * 60 : Math.Min(24 * 60, (minutes.Max(x => x.E) + 59) / 60 * 60 + 60);
 
         columns = week
-            ? days.Select(x => BuildColumn(x, null, Fmt.LongDay(x), null,
+            ? days.Select(x => BuildColumn(x, null, Fmt.LongDay(x), null, null,
                 staff.SelectMany(m => m.Hours).Where(h => h.Day == x.DayOfWeek),
                 [],
                 bookings.Where(b => Business.LocalDay(b.StartUtc) == x))).ToList()
-            : staff.Select(m => BuildColumn(day, m.Id, m.Name, m.Title,
+            : staff.Select(m => BuildColumn(day, m.Id, m.Name, m.Title, m.Color,
                 m.Hours.Where(h => h.Day == day.DayOfWeek),
                 timeOff.Where(t => t.StaffMemberId == m.Id),
                 bookings.Where(b => b.StaffMemberId == m.Id))).ToList();
@@ -171,7 +186,7 @@ else
         return local.Hour * 60 + local.Minute;
     }
 
-    private Column BuildColumn(DateOnly colDay, Guid? staffId, string title, string? sub, IEnumerable<WorkingHours> hours,
+    private Column BuildColumn(DateOnly colDay, Guid? staffId, string title, string? sub, string? color, IEnumerable<WorkingHours> hours,
         IEnumerable<TimeOff> off, IEnumerable<Booking> items)
     {
         var dayStart = SlotFinder.ToUtc(colDay.ToDateTime(TimeOnly.MinValue), Business.Zone) ?? Now;
@@ -195,7 +210,7 @@ else
         }
 
         double? now = colDay == Today && Minute(Now) is var m && m >= startMin && m <= endMin ? (m - startMin) * PxPerMin : null;
-        return new Column(colDay, staffId, title, sub, colDay == Today, closed, Place(items.OrderBy(b => b.StartUtc).ToList()), now);
+        return new Column(staffId?.ToString() ?? Fmt.Iso(colDay), colDay, staffId, title, sub, color, colDay == Today, closed, Place(items.OrderBy(b => b.StartUtc).ToList()), now);
     }
 
     private (double, double) Span(int from, int to) => ((from - startMin) * PxPerMin, (to - from) * PxPerMin);
@@ -237,6 +252,55 @@ else
         return placed;
     }
 
+    private string ColorOf(Guid staffId) => people.TryGetValue(staffId, out var p) ? p.Color : StaffColors.Palette[0];
+
+    private Guid? dragId;
+    private string? dropKey;
+    private double grabOffset;
+
+    private void DragStart(Booking b, DragEventArgs e)
+    {
+        dragId = b.Id;
+        grabOffset = e.OffsetY; // where on the card it was picked up, so it lands where the pointer shows
+    }
+
+    private void DragEnd()
+    {
+        dragId = null;
+        dropKey = null;
+    }
+
+    private async Task DropAsync(Column col, DragEventArgs e)
+    {
+        var id = dragId;
+        DragEnd();
+        var booking = columns.SelectMany(c => c.Events).Select(x => x.Booking).FirstOrDefault(b => b.Id == id);
+        if (booking is null) return;
+
+        var step = Business.SlotStepMinutes;
+        var minute = startMin + (int)Math.Round((e.OffsetY - grabOffset) / PxPerMin / step) * step;
+        if (SlotFinder.ToUtc(col.Day.ToDateTime(TimeOnly.MinValue).AddMinutes(minute), Business.Zone) is not { } start) return;
+
+        var staffId = col.StaffId ?? booking.StaffMemberId;
+        if (start == booking.StartUtc && staffId == booking.StaffMemberId) return;
+
+        await using var db = await OpenDbAsync();
+        var result = await Bookings.RescheduleAsync(db, Business, booking.Id, start, staffId, default);
+        switch (result)
+        {
+            case Booked:
+                Workspace.Toast("Booking moved", $"{booking.CustomerName} · {Fmt.When(Business, start)}");
+                break;
+            case SlotTaken:
+                Workspace.Toast("That time isn't free", "It overlaps another booking or falls outside working hours.", ok: false);
+                break;
+            case Rejected r:
+                Workspace.Toast("Can't move this booking", r.Reason, ok: false);
+                break;
+        }
+        await LoadAsync();
+    }
+
     private void Go(DateOnly target, bool asWeek) =>
         Nav.NavigateTo($"/app/calendar?date={Fmt.Iso(target)}{(asWeek ? "&view=week" : "")}");
 
@@ -270,7 +334,7 @@ else
         await LoadAsync();
     }
 
-    private sealed record Column(DateOnly Day, Guid? StaffId, string Title, string? Sub, bool IsToday,
+    private sealed record Column(string Key, DateOnly Day, Guid? StaffId, string Title, string? Sub, string? Color, bool IsToday,
         List<(double Top, double Height)> Off, List<EventBox> Events, double? NowTop);
 
     private sealed record EventBox(Booking Booking, double Top, double Height, double Left, double Width);

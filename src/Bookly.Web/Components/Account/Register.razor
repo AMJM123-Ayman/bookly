@@ -9,69 +9,75 @@
 <PageTitle>Create your booking page · Bookly</PageTitle>
 
 <div class="auth">
-    <div class="auth-card wide">
-        <a class="brand" href="/"><span class="brand-mark"><Icon Name="logo" Stroke="2" /></span> Bookly</a>
-        <h1>Create your booking page</h1>
-        <p>Two minutes. You can change everything later.</p>
+    <aside class="auth-side">
+        <blockquote>A booking page for your business, ready in two minutes.</blockquote>
+        <p>Customers book without an account. You get a live calendar and reminders that go out on their own.</p>
+    </aside>
+    <div class="auth-main">
+        <div class="auth-card wide">
+            <a class="brand" href="/"><span class="brand-mark"><Icon Name="logo" Stroke="2" /></span> Bookly</a>
+            <h1>Create your booking page</h1>
+            <p>Two minutes. You can change everything later.</p>
 
-        <EditForm Model="Input" method="post" OnValidSubmit="CreateAsync" FormName="register">
-            <DataAnnotationsValidator />
-            @if (errors.Count > 0)
-            {
-                <ul class="validation-errors">
-                    @foreach (var e in errors)
-                    {
-                        <li>@e</li>
-                    }
-                </ul>
-            }
-            <div class="grid-2">
-                <div class="field">
-                    <label for="owner">Your name</label>
-                    <InputText id="owner" @bind-Value="Input.OwnerName" autocomplete="name" />
-                    <ValidationMessage For="() => Input.OwnerName" />
-                </div>
-                <div class="field">
-                    <label for="biz">Business name</label>
-                    <InputText id="biz" @bind-Value="Input.BusinessName" autocomplete="organization" />
-                    <ValidationMessage For="() => Input.BusinessName" />
-                </div>
-            </div>
-            <div class="field">
-                <label for="email">Email</label>
-                <InputText id="email" type="email" @bind-Value="Input.Email" autocomplete="email" />
-                <ValidationMessage For="() => Input.Email" />
-            </div>
-            <div class="field">
-                <label for="password">Password</label>
-                <InputText id="password" type="password" @bind-Value="Input.Password" autocomplete="new-password" />
-                <span class="hint">At least 10 characters. A short sentence works well.</span>
-                <ValidationMessage For="() => Input.Password" />
-            </div>
-            <div class="grid-2">
-                <div class="field">
-                    <label for="zone">Time zone</label>
-                    <InputSelect id="zone" @bind-Value="Input.TimeZoneId">
-                        @foreach (var (id, label) in TimeZones.Common)
+            <EditForm Model="Input" method="post" OnValidSubmit="CreateAsync" FormName="register">
+                <DataAnnotationsValidator />
+                @if (errors.Count > 0)
+                {
+                    <ul class="validation-errors">
+                        @foreach (var e in errors)
                         {
-                            <option value="@id">@label</option>
+                            <li>@e</li>
                         }
-                    </InputSelect>
+                    </ul>
+                }
+                <div class="grid-2">
+                    <div class="field">
+                        <label for="owner">Your name</label>
+                        <InputText id="owner" @bind-Value="Input.OwnerName" autocomplete="name" />
+                        <ValidationMessage For="() => Input.OwnerName" />
+                    </div>
+                    <div class="field">
+                        <label for="biz">Business name</label>
+                        <InputText id="biz" @bind-Value="Input.BusinessName" autocomplete="organization" />
+                        <ValidationMessage For="() => Input.BusinessName" />
+                    </div>
                 </div>
                 <div class="field">
-                    <label for="currency">Currency</label>
-                    <InputSelect id="currency" @bind-Value="Input.Currency">
-                        @foreach (var c in new[] { "EGP", "SAR", "AED", "KWD", "QAR", "JOD", "USD", "EUR", "GBP" })
-                        {
-                            <option value="@c">@c</option>
-                        }
-                    </InputSelect>
+                    <label for="email">Email</label>
+                    <InputText id="email" type="email" @bind-Value="Input.Email" autocomplete="email" />
+                    <ValidationMessage For="() => Input.Email" />
                 </div>
-            </div>
-            <button type="submit" class="btn btn-primary btn-lg btn-block">Create booking page</button>
-        </EditForm>
+                <div class="field">
+                    <label for="password">Password</label>
+                    <InputText id="password" type="password" @bind-Value="Input.Password" autocomplete="new-password" />
+                    <span class="hint">At least 10 characters. A short sentence works well.</span>
+                    <ValidationMessage For="() => Input.Password" />
+                </div>
+                <div class="grid-2">
+                    <div class="field">
+                        <label for="zone">Time zone</label>
+                        <InputSelect id="zone" @bind-Value="Input.TimeZoneId">
+                            @foreach (var (id, label) in TimeZones.Common)
+                            {
+                                <option value="@id">@label</option>
+                            }
+                        </InputSelect>
+                    </div>
+                    <div class="field">
+                        <label for="currency">Currency</label>
+                        <InputSelect id="currency" @bind-Value="Input.Currency">
+                            @foreach (var c in new[] { "EGP", "SAR", "AED", "KWD", "QAR", "JOD", "USD", "EUR", "GBP" })
+                            {
+                                <option value="@c">@c</option>
+                            }
+                        </InputSelect>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary btn-lg btn-block">Create booking page</button>
+            </EditForm>
 
-        <p class="alt">Already have an account? <a href="/login">Sign in</a></p>
+            <p class="alt">Already have an account? <a href="/login">Sign in</a></p>
+        </div>
     </div>
 </div>
 

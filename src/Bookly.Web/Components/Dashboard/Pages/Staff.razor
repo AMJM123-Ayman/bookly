@@ -24,7 +24,7 @@ else
         @foreach (var m in people)
         {
             var days = m.Hours.Select(h => h.Day).ToHashSet();
-            <button type="button" class="person @(m.IsActive ? "" : "inactive")" @key="m.Id" @onclick="() => EditAsync(m)">
+            <button type="button" class="person @(m.IsActive ? "" : "inactive")" style="--c:@m.Color" @key="m.Id" @onclick="() => EditAsync(m)">
                 <header>
                     <span class="avatar">@Fmt.Initials(m.Name)</span>
                     <div><b>@m.Name</b><small>@(m.Title ?? "Staff")@(m.IsActive ? "" : " · not bookable")</small></div>
@@ -60,6 +60,17 @@ else
                     <div class="field">
                         <label for="st-title">Role</label>
                         <InputText id="st-title" @bind-Value="form.Title" placeholder="e.g. Dentist, Stylist" />
+                    </div>
+                </div>
+
+                <div class="field">
+                    <span class="label">Calendar colour</span>
+                    <div class="swatches">
+                        @foreach (var color in StaffColors.Palette)
+                        {
+                            <button type="button" class="swatch @(string.Equals(form.Color, color, StringComparison.OrdinalIgnoreCase) ? "on" : "")"
+                                    style="background:@color" aria-label="Use @color" @onclick="() => form.Color = color"></button>
+                        }
                     </div>
                 </div>
 
@@ -201,6 +212,7 @@ else
             Name = m?.Name ?? "",
             Title = m?.Title,
             IsActive = m?.IsActive ?? true,
+            Color = m?.Color ?? StaffColors.Next(people.Select(p => p.Color)),
             ServiceIds = m?.Services.Select(s => s.Id).ToHashSet() ?? services.Select(s => s.Id).ToHashSet(),
             Days = WeekOrder.Select(d =>
             {
@@ -287,6 +299,7 @@ else
             }
 
             member.IsActive = form.IsActive;
+            member.SetColor(form.Color);
             member.SetHours(form.Days.Where(d => d.Works).SelectMany(d => d.Split
                 ? new[] { (d.Day, d.Start1, d.End1), (d.Day, d.Start2, d.End2) }
                 : [(d.Day, d.Start1, d.End1)]));
@@ -345,6 +358,7 @@ else
         [StringLength(80)]
         public string? Title { get; set; }
         public bool IsActive { get; set; } = true;
+        public string Color { get; set; } = StaffColors.Palette[0];
         public HashSet<Guid> ServiceIds { get; set; } = [];
         public List<DayRow> Days { get; set; } = [];
     }

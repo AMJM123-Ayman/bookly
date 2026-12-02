@@ -22,7 +22,7 @@
     </div>
     <select class="input" aria-label="Staff member" value="@(staffFilter?.ToString() ?? "")" @onchange="OnStaffFilter">
         <option value="">All staff</option>
-        @foreach (var (id, name) in staffNames)
+        @foreach (var (id, name) in StaffOptions)
         {
             <option value="@id">@name</option>
         }
@@ -47,10 +47,10 @@
                     @foreach (var b in rows)
                     {
                         <tr @key="b.Id" @onclick="() => Open(b.Id)">
-                            <td class="when"><span class="mono">@Fmt.Time(Business.ToLocal(b.StartUtc))</span><small>@Fmt.Day(Business.LocalDay(b.StartUtc))</small></td>
+                            <td class="when"><b>@Fmt.Time(Business.ToLocal(b.StartUtc))</b><small>@Fmt.Day(Business.LocalDay(b.StartUtc))</small></td>
                             <td>@b.CustomerName<small>@b.CustomerEmail</small></td>
                             <td>@b.ServiceName</td>
-                            <td class="nowrap">@staffNames.GetValueOrDefault(b.StaffMemberId)</td>
+                            <td><span class="who" style="--c:@(staff.TryGetValue(b.StaffMemberId, out var m) ? m.Color : "#111111")"><i></i>@(m?.Name)</span></td>
                             <td class="num">@Fmt.Money(b.Price, Business.Currency)</td>
                             <td><span class="badge @b.Status">@Fmt.Status(b.Status)</span></td>
                         </tr>
@@ -79,7 +79,8 @@
     private string search = "";
     private int take = PageSize, total;
     private List<Booking> rows = [];
-    private Dictionary<Guid, string> staffNames = [];
+    private Dictionary<Guid, StaffMember> staff = [];
+    private IEnumerable<(Guid Id, string Name)> StaffOptions => staff.Values.Select(m => (m.Id, m.Name));
     private bool drawerOpen;
     private Guid? drawerBooking;
     private CancellationTokenSource? typing;
@@ -87,8 +88,8 @@
     protected override async Task LoadAsync()
     {
         await using var db = await OpenDbAsync();
-        if (staffNames.Count == 0)
-            staffNames = await db.Staff.AsNoTracking().OrderBy(m => m.Name).ToDictionaryAsync(m => m.Id, m => m.Name);
+        if (staff.Count == 0)
+            staff = await db.Staff.AsNoTracking().OrderBy(m => m.Name).ToDictionaryAsync(m => m.Id);
 
         var now = Now;
         var q = db.Bookings.AsNoTracking();

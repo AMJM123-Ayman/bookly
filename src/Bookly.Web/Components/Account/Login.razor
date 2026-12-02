@@ -11,38 +11,44 @@
 <PageTitle>Sign in · Bookly</PageTitle>
 
 <div class="auth">
-    <div class="auth-card">
-        <a class="brand" href="/"><span class="brand-mark"><Icon Name="logo" Stroke="2" /></span> Bookly</a>
-        <h1>Welcome back</h1>
-        <p>Sign in to see today's bookings.</p>
+    <aside class="auth-side">
+        <blockquote>Your calendar fills itself while you get on with the work.</blockquote>
+        <p>Bookly · online booking for clinics, salons and studios</p>
+    </aside>
+    <div class="auth-main">
+        <div class="auth-card">
+            <a class="brand" href="/"><span class="brand-mark"><Icon Name="logo" Stroke="2" /></span> Bookly</a>
+            <h1>Welcome back</h1>
+            <p>Sign in to see today's bookings.</p>
 
-        <EditForm Model="Input" method="post" OnValidSubmit="SignInAsync" FormName="login">
-            <DataAnnotationsValidator />
-            @if (error is not null)
+            <EditForm Model="Input" method="post" OnValidSubmit="SignInAsync" FormName="login">
+                <DataAnnotationsValidator />
+                @if (error is not null)
+                {
+                    <div class="callout error">@error</div>
+                }
+                <div class="field">
+                    <label for="email">Email</label>
+                    <InputText id="email" type="email" @bind-Value="Input.Email" autocomplete="username" />
+                    <ValidationMessage For="() => Input.Email" />
+                </div>
+                <div class="field">
+                    <label for="password">Password</label>
+                    <InputText id="password" type="password" @bind-Value="Input.Password" autocomplete="current-password" />
+                    <ValidationMessage For="() => Input.Password" />
+                </div>
+                <label class="check"><InputCheckbox @bind-Value="Input.Remember" /> Keep me signed in</label>
+                <button type="submit" class="btn btn-primary btn-lg btn-block">Sign in</button>
+            </EditForm>
+
+            @if (Demo.Value.Enabled)
             {
-                <div class="callout error">@error</div>
+                <div class="divider">or</div>
+                <a class="btn btn-secondary btn-lg btn-block" href="/account/demo">Look around the demo dashboard</a>
             }
-            <div class="field">
-                <label for="email">Email</label>
-                <InputText id="email" type="email" @bind-Value="Input.Email" autocomplete="username" />
-                <ValidationMessage For="() => Input.Email" />
-            </div>
-            <div class="field">
-                <label for="password">Password</label>
-                <InputText id="password" type="password" @bind-Value="Input.Password" autocomplete="current-password" />
-                <ValidationMessage For="() => Input.Password" />
-            </div>
-            <label class="check"><InputCheckbox @bind-Value="Input.Remember" /> Keep me signed in</label>
-            <button type="submit" class="btn btn-primary btn-lg btn-block">Sign in</button>
-        </EditForm>
 
-        @if (Demo.Value.Enabled)
-        {
-            <div class="divider">or</div>
-            <a class="btn btn-secondary btn-lg btn-block" href="/account/demo">Look around the demo dashboard</a>
-        }
-
-        <p class="alt">New here? <a href="/register">Create your booking page</a></p>
+            <p class="alt">New here? <a href="/register">Create your booking page</a></p>
+        </div>
     </div>
 </div>
 

@@ -12,7 +12,7 @@
         @switch (mode)
         {
             case Mode.View when booking is not null:
-                <div class="booking-head">
+                <div class="booking-head" style="--c:@(booking.StaffMember?.Color ?? "#6950F3")">
                     <div>
                         <b>@booking.CustomerName</b>
                         <small>@booking.ServiceName · @Fmt.Minutes((int)booking.Duration.TotalMinutes)</small>
