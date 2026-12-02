@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Bookly.Domain/Bookly.Domain.csproj" />
+    <Project Path="src/Bookly.Infrastructure/Bookly.Infrastructure.csproj" />
+    <Project Path="src/Bookly.Web/Bookly.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Bookly.Tests/Bookly.Tests.csproj" />
+  </Folder>
+</Solution>
