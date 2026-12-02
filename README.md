@@ -4,6 +4,8 @@ Online booking for small businesses: clinics, salons, studios. Each business get
 
 Built with .NET 11, ASP.NET Core and Blazor, end to end in C#.
 
+**Live demo:** [bookly-ayman.runasp.net](http://bookly-ayman.runasp.net) (free hosting, so the first load can take a few seconds; demo data resets when the server restarts)
+
 ![Calendar, day view](docs/calendar.png)
 
 ## Why I built it
