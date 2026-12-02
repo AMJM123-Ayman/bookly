@@ -16,6 +16,11 @@ CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.InvariantCulture;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// A public demo box has no secret store. Its data is rebuilt on every start anyway, so a per-process key is
+// fine there; anywhere else a missing secret still stops the app at start-up.
+if (string.IsNullOrEmpty(builder.Configuration["Links:Secret"]) && builder.Configuration.GetValue<bool>("Demo:Enabled"))
+    builder.Configuration["Links:Secret"] = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.Configure<DemoOptions>(builder.Configuration.GetSection("Demo"));
 builder.Services.AddScoped<Onboarding>();
