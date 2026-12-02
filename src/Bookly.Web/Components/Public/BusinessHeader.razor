@@ -1,0 +1,28 @@
+<header class="book-top">
+    <div class="book-wrap">
+        <div class="book-biz">
+            <div class="book-logo" aria-hidden="true">@Fmt.Initials(Business.Name)</div>
+            <div>
+                <h1>@Business.Name</h1>
+                @if (Business.Tagline is { } tagline)
+                {
+                    <p>@tagline</p>
+                }
+            </div>
+        </div>
+        <div class="book-meta">
+            @if (Business.Address is { } address)
+            {
+                <span><Icon Name="pin" /> @address</span>
+            }
+            @if (Business.Phone is { } phone)
+            {
+                <span><Icon Name="phone" /> <a href="tel:@phone.Replace(" ", "")">@phone</a></span>
+            }
+        </div>
+    </div>
+</header>
+
+@code {
+    [Parameter, EditorRequired] public Business Business { get; set; } = default!;
+}

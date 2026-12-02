@@ -1,0 +1,28 @@
+@if (Open)
+{
+    <div class="drawer-backdrop" @onclick="CloseAsync"></div>
+    <aside class="drawer @(Wide ? "wide" : "")" role="dialog" aria-modal="true" aria-labelledby="drawer-title" @onkeydown="OnKey">
+        <header class="drawer-head">
+            <h2 id="drawer-title">@Title</h2>
+            <button type="button" class="icon-btn" aria-label="Close" @onclick="CloseAsync"><Icon Name="x" /></button>
+        </header>
+        <div class="drawer-body">@ChildContent</div>
+        @if (Footer is not null)
+        {
+            <footer class="drawer-foot">@Footer</footer>
+        }
+    </aside>
+}
+
+@code {
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public bool Wide { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public RenderFragment? Footer { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private Task CloseAsync() => OnClose.InvokeAsync();
+
+    private Task OnKey(KeyboardEventArgs e) => e.Key == "Escape" ? CloseAsync() : Task.CompletedTask;
+}

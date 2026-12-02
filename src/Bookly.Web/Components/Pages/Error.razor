@@ -1,0 +1,24 @@
+﻿@page "/error"
+@using System.Diagnostics
+
+<PageTitle>Error · Bookly</PageTitle>
+
+<div class="notfound">
+    <div>
+        <b>500</b>
+        <h1>Something went wrong on our side</h1>
+        <p>Please try again in a moment.@if (RequestId is not null) { <br /><span class="mono subtle">Ref @RequestId</span> }</p>
+        <a class="btn btn-secondary" href="/">Back to Bookly</a>
+    </div>
+</div>
+
+@code {
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    [PersistentState]
+    public string? RequestId { get; set; }
+
+    protected override void OnInitialized() =>
+        RequestId ??= Activity.Current?.Id ?? HttpContext?.TraceIdentifier;
+}

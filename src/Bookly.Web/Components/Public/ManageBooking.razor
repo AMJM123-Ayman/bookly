@@ -1,0 +1,188 @@
+@page "/m/{Token}"
+@inject TenantDb Dbs
+@inject BookingService Bookings
+
+<PageTitle>Your booking</PageTitle>
+
+@if (booking is null || business is null)
+{
+    @if (loaded)
+    {
+        <div class="book book-missing">
+            <div>
+                <h1>This link doesn't work</h1>
+                <p>It may have been copied incompletely. Use the link from your confirmation email.</p>
+            </div>
+        </div>
+    }
+}
+else
+{
+    <div class="book" style="--brand:@business.AccentColor">
+        <BusinessHeader Business="business" />
+        <main class="book-main">
+            <div class="book-wrap">
+                <div class="book-card">
+                    <section class="manage">
+                        @if (notice is not null)
+                        {
+                            <div class="notice @(noticeIsError ? "error" : "")" role="status"><Icon Name="alert" /> <span>@notice</span></div>
+                        }
+
+                        <div class="manage-head">
+                            <div>
+                                <h2>@booking.ServiceName</h2>
+                                <p>@Fmt.LongDay(business.LocalDay(booking.StartUtc)) · @Fmt.Range(business, booking.StartUtc, booking.EndUtc)</p>
+                            </div>
+                            <span class="status @booking.Status">@StatusText</span>
+                        </div>
+
+                        <div class="ticket full">
+                            <div><span>Name</span><b>@booking.CustomerName</b></div>
+                            <div><span>With</span><b>@booking.StaffMember?.Name</b></div>
+                            <div><span>Price</span><b>@Fmt.Money(booking.Price, business.Currency)</b></div>
+                            @if (business.Address is { } address)
+                            {
+                                <div><span>Where</span><b>@address</b></div>
+                            }
+                        </div>
+
+                        @switch (mode)
+                        {
+                            case Mode.View when booking.CanCancel(Bookings.Now):
+                                <div class="done-actions start">
+                                    <button type="button" class="book-btn" @onclick="() => mode = Mode.Move">Change time</button>
+                                    <a class="book-btn ghost" href="/m/@Token/invite.ics" download><Icon Name="download" /> Add to calendar</a>
+                                    <button type="button" class="book-btn danger" @onclick="() => mode = Mode.Cancel">Cancel booking</button>
+                                </div>
+                                break;
+
+                            case Mode.Move:
+                                <div class="step-body">
+                                    <h3>Pick a new time</h3>
+                                    <p class="manage-sub">Same service, with @booking.StaffMember?.Name. Times are in @business.TimeZoneId.Split('/')[^1].Replace('_', ' ') time.</p>
+                                    <TimePicker Business="business" ServiceId="booking.ServiceId" StaffId="booking.StaffMemberId"
+                                                IgnoreBookingId="booking.Id" Selected="newTime" OnPick="s => newTime = s.StartUtc"
+                                                OnSelectedTaken="() => newTime = null" />
+                                    <div class="form-foot spaced">
+                                        <button type="button" class="book-btn" disabled="@(newTime is null || busy)" @onclick="MoveAsync">
+                                            @(newTime is { } t ? $"Move to {Fmt.When(business, t)}" : "Pick a time")
+                                        </button>
+                                        <button type="button" class="book-btn ghost" @onclick="() => { mode = Mode.View; newTime = null; }">Keep current time</button>
+                                    </div>
+                                </div>
+                                break;
+
+                            case Mode.Cancel:
+                                <div class="step-body spaced">
+                                    <p class="manage-sub">Cancel your @booking.ServiceName on @Fmt.When(business, booking.StartUtc)? This frees the time for someone else.</p>
+                                    <div class="form-foot">
+                                        <button type="button" class="book-btn danger" disabled="@busy" @onclick="CancelAsync">Yes, cancel it</button>
+                                        <button type="button" class="book-btn ghost" @onclick="() => mode = Mode.View">Go back</button>
+                                    </div>
+                                </div>
+                                break;
+
+                            default:
+                                <div class="done-actions start">
+                                    <a class="book-btn" href="/b/@business.Slug">Book another visit</a>
+                                </div>
+                                break;
+                        }
+                    </section>
+                </div>
+                <p class="book-foot">Online booking by <a href="/">Bookly</a></p>
+            </div>
+        </main>
+    </div>
+}
+
+@code {
+    private enum Mode { View, Move, Cancel }
+
+    [Parameter] public string Token { get; set; } = "";
+
+    private Booking? booking;
+    private Business? business;
+    private bool loaded;
+    private Mode mode;
+    private DateTimeOffset? newTime;
+    private bool busy;
+    private string? notice;
+    private bool noticeIsError;
+
+    private string StatusText => booking!.Status switch
+    {
+        BookingStatus.Confirmed when booking.StartUtc <= Bookings.Now => "In the past",
+        BookingStatus.Confirmed => "Confirmed",
+        BookingStatus.Cancelled => "Cancelled",
+        BookingStatus.Completed => "Completed",
+        _ => "Missed",
+    };
+
+    protected override async Task OnParametersSetAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        await using var db = await Dbs.OpenUnscopedAsync();
+        if (await Bookings.FindByTokenAsync(db, Token, default) is (var b, var biz))
+        {
+            booking = b;
+            business = biz;
+        }
+        loaded = true;
+    }
+
+    private async Task MoveAsync()
+    {
+        if (newTime is not { } start || busy) return;
+        busy = true;
+        try
+        {
+            await using var db = await Dbs.OpenAsync(business!.Id);
+            var result = await Bookings.RescheduleAsync(db, business, booking!.Id, start, booking.StaffMemberId, default);
+            switch (result)
+            {
+                case Booked:
+                    notice = $"Done. Your new time is {Fmt.When(business, start)}. We've emailed you the update.";
+                    noticeIsError = false;
+                    mode = Mode.View;
+                    newTime = null;
+                    await LoadAsync();
+                    break;
+                case SlotTaken:
+                    notice = "That time was just taken. Please pick another.";
+                    noticeIsError = false;
+                    newTime = null;
+                    break;
+                case Rejected r:
+                    notice = r.Reason;
+                    noticeIsError = true;
+                    mode = Mode.View;
+                    break;
+            }
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task CancelAsync()
+    {
+        busy = true;
+        try
+        {
+            await using var db = await Dbs.OpenAsync(business!.Id);
+            var cancelled = await Bookings.CancelAsync(db, business, booking!.Id, default);
+            notice = cancelled ? "Your booking is cancelled. We've sent a confirmation email." : "This booking can't be cancelled any more.";
+            noticeIsError = !cancelled;
+            mode = Mode.View;
+            await LoadAsync();
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Threading.RateLimiting;
 using Bookly.Infrastructure;
+using Bookly.Infrastructure.Bookings;
 using Bookly.Infrastructure.Data;
 using Bookly.Web.Account;
 using Bookly.Web.Api;
@@ -7,6 +9,10 @@ using Bookly.Web.Components;
 using Bookly.Web.Demo;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+
+// Numbers end up in inline CSS (calendar positions), so never format them with a decimal comma.
+CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
+CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.InvariantCulture;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -60,6 +66,9 @@ builder.Services.AddRateLimiter(o =>
 });
 
 var app = builder.Build();
+
+// Fail on start-up, not on the first booking, if the link secret is missing.
+app.Services.GetRequiredService<ManageTokens>();
 
 await using (var scope = app.Services.CreateAsyncScope())
 {

@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using Bookly.Domain;
 using Bookly.Infrastructure.Bookings;
 using Bookly.Infrastructure.Data;
+using Bookly.Infrastructure.Notifications;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 
@@ -42,6 +43,20 @@ public static class PublicApi
         api.MapPost("/businesses/{slug}/bookings", CreateBooking).RequireRateLimiting(BookingPolicy);
         api.MapGet("/bookings/{token}", GetBooking);
         api.MapDelete("/bookings/{token}", CancelBooking).RequireRateLimiting(BookingPolicy);
+
+        // "Add to calendar" on the confirmation screen and the manage page.
+        app.MapGet("/m/{token}/invite.ics", DownloadInvite).ExcludeFromDescription();
+    }
+
+    private static async Task<Results<FileContentHttpResult, NotFound>> DownloadInvite(
+        string token, TenantDb dbs, BookingService bookings, CancellationToken ct)
+    {
+        await using var db = await dbs.OpenUnscopedAsync(ct);
+        if (await bookings.FindByTokenAsync(db, token, ct) is not (var booking, var business)) return TypedResults.NotFound();
+
+        var ics = Ics.For(booking, business, bookings.ManageUrl(booking.Id), bookings.Now);
+        var name = $"{business.Slug}-{booking.StartUtc.ToString("yyyyMMdd-HHmm", System.Globalization.CultureInfo.InvariantCulture)}.ics";
+        return TypedResults.File(System.Text.Encoding.UTF8.GetBytes(ics), "text/calendar; charset=utf-8", name);
     }
 
     private static async Task<Results<Ok<BusinessDto>, NotFound>> GetBusiness(string slug, TenantDb dbs, CancellationToken ct)
