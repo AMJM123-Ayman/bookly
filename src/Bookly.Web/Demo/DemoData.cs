@@ -62,9 +62,9 @@ public static class DemoData
         };
         var clinicStaff = new[]
         {
-            Staff(clinic, "Dr. Salma Adel", "Dentist", clinicServices, (9, 0, 13, 0), (14, 0, 18, 0)),
-            Staff(clinic, "Dr. Karim Fathy", "Dentist", clinicServices, (12, 0, 20, 0)),
-            Staff(clinic, "Dr. Hana Mansour", "Orthodontist", clinicServices[..2], (10, 0, 16, 0)),
+            Staff(clinic, "Dr. Salma Adel", "Dentist", "#D8336F", clinicServices, (9, 0, 13, 0), (14, 0, 18, 0)),
+            Staff(clinic, "Dr. Karim Fathy", "Dentist", "#E8841A", clinicServices, (12, 0, 20, 0)),
+            Staff(clinic, "Dr. Hana Mansour", "Orthodontist", "#1F8FE5", clinicServices[..2], (10, 0, 16, 0)),
         };
 
         var studioServices = new[]
@@ -75,8 +75,8 @@ public static class DemoData
         };
         var studioStaff = new[]
         {
-            Staff(studio, "Rana Gamal", "Senior stylist", studioServices[..2], (11, 0, 19, 0)),
-            Staff(studio, "Aya Samir", "Nail artist", studioServices[2..], (12, 0, 20, 0)),
+            Staff(studio, "Rana Gamal", "Senior stylist", "#6950F3", studioServices[..2], (11, 0, 19, 0)),
+            Staff(studio, "Aya Samir", "Nail artist", "#0E9F9A", studioServices[2..], (12, 0, 20, 0)),
         };
 
         db.Services.AddRange(clinicServices.Concat(studioServices));
@@ -107,9 +107,10 @@ public static class DemoData
         return s;
     }
 
-    private static StaffMember Staff(Business b, string name, string title, Service[] services, params (int H1, int M1, int H2, int M2)[] blocks)
+    private static StaffMember Staff(Business b, string name, string title, string color, Service[] services, params (int H1, int M1, int H2, int M2)[] blocks)
     {
         var m = new StaffMember(b.Id, name, title);
+        m.SetColor(color);
         m.Services.AddRange(services);
         var days = new[] { DayOfWeek.Saturday, DayOfWeek.Sunday, DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday };
         m.SetHours(days.SelectMany(d => blocks.Select(x => (d, new TimeOnly(x.H1, x.M1), new TimeOnly(x.H2, x.M2)))));

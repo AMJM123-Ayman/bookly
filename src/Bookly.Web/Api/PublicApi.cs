@@ -4,13 +4,14 @@ using Bookly.Infrastructure.Bookings;
 using Bookly.Infrastructure.Data;
 using Bookly.Infrastructure.Notifications;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace Bookly.Web.Api;
 
 public sealed record BusinessDto(string Name, string Slug, string? Tagline, string? Address, string? Phone, string TimeZone, string Currency);
 public sealed record ServiceDto(Guid Id, string Name, string? Description, int DurationMinutes, decimal Price, IReadOnlyList<StaffDto> Staff);
-public sealed record StaffDto(Guid Id, string Name, string? Title);
+public sealed record StaffDto(Guid Id, string Name, string? Title, string Color);
 public sealed record TimeDto(DateTimeOffset Start, string Local, Guid StaffId);
 
 public sealed record CreateBookingDto(
@@ -75,7 +76,7 @@ public static class PublicApi
                 .Where(s => s.IsActive)
                 .OrderBy(s => s.SortOrder).ThenBy(s => s.Name)
                 .Select(s => new ServiceDto(s.Id, s.Name, s.Description, s.DurationMinutes, s.Price,
-                    s.Staff.Where(m => m.IsActive).OrderBy(m => m.Name).Select(m => new StaffDto(m.Id, m.Name, m.Title)).ToList()))
+                    s.Staff.Where(m => m.IsActive).OrderBy(m => m.Name).Select(m => new StaffDto(m.Id, m.Name, m.Title, m.Color)).ToList()))
                 .ToListAsync(ct);
             return TypedResults.Ok(services);
         }
@@ -95,13 +96,14 @@ public static class PublicApi
     }
 
     private static async Task<Results<Created<BookingDto>, NotFound, ProblemHttpResult, ValidationProblem>> CreateBooking(
-        string slug, CreateBookingDto body, TenantDb dbs, BookingService bookings, CancellationToken ct)
+        string slug, CreateBookingDto body, [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        TenantDb dbs, BookingService bookings, CancellationToken ct)
     {
         if (await OpenAsync(dbs, slug, ct) is not (var db, var business)) return TypedResults.NotFound();
         await using (db)
         {
             var request = new BookRequest(body.ServiceId, body.StaffId, body.Start,
-                new Customer(body.Name, body.Email, body.Phone, body.Notes));
+                new Customer(body.Name, body.Email, body.Phone, body.Notes), idempotencyKey);
 
             var result = await bookings.BookAsync(db, business, request, ct);
             return result switch
