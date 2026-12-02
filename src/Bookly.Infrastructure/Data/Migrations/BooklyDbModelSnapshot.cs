@@ -15,7 +15,7 @@ partial class BooklyDbModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261202180717_Initial";
+    public override string LastMigrationId => "20261202221912_StaffColorsAndIdempotency";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -57,6 +57,10 @@ partial class BooklyDbModelSnapshot : ModelSnapshot
                 b.Property<long>("EndUtc")
                     .HasColumnType("INTEGER");
 
+                b.Property<string>("IdempotencyKey")
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
+
                 b.Property<string>("Notes")
                     .HasMaxLength(500)
                     .HasColumnType("TEXT");
@@ -90,6 +94,10 @@ partial class BooklyDbModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.HasIndex("ServiceId");
+
+                b.HasIndex("BusinessId", "IdempotencyKey")
+                    .IsUnique()
+                    .HasFilter("\"IdempotencyKey\" IS NOT NULL");
 
                 b.HasIndex("BusinessId", "StartUtc");
 
@@ -211,6 +219,11 @@ partial class BooklyDbModelSnapshot : ModelSnapshot
                     .HasColumnType("TEXT");
 
                 b.Property<Guid>("BusinessId")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Color")
+                    .IsRequired()
+                    .HasMaxLength(7)
                     .HasColumnType("TEXT");
 
                 b.Property<bool>("IsActive")

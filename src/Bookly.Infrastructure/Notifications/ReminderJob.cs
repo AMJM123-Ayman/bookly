@@ -37,7 +37,7 @@ public sealed partial class ReminderJob(
         var now = clock.GetUtcNow();
         var until = now + LeadTime;
 
-        var due = await db.Bookings.IgnoreQueryFilters()
+        var due = await db.Bookings.IgnoreQueryFilters().AsNoTracking()
             .Include(b => b.StaffMember)
             .Where(b => b.Status == BookingStatus.Confirmed && b.ReminderQueuedAt == null && b.StartUtc > now && b.StartUtc <= until)
             .OrderBy(b => b.StartUtc)
@@ -46,21 +46,30 @@ public sealed partial class ReminderJob(
         if (due.Count == 0) return 0;
 
         var businessIds = due.Select(b => b.BusinessId).Distinct().ToList();
-        var businesses = await db.Businesses.Where(b => businessIds.Contains(b.Id)).ToDictionaryAsync(b => b.Id, ct);
+        var businesses = await db.Businesses.AsNoTracking().Where(b => businessIds.Contains(b.Id)).ToDictionaryAsync(b => b.Id, ct);
 
         var queued = 0;
         foreach (var booking in due)
         {
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+
+            // Claim the booking first. If another app instance got there, this updates nothing and we move on,
+            // so a reminder is queued once however many instances run this job.
+            var claimed = await db.Bookings.IgnoreQueryFilters()
+                .Where(b => b.Id == booking.Id && b.ReminderQueuedAt == null)
+                .ExecuteUpdateAsync(s => s.SetProperty(b => b.ReminderQueuedAt, now), ct);
+            if (claimed == 0) continue;
+
             // Booked within the last day: the confirmation was the reminder.
             if (booking.StartUtc - booking.CreatedAt > LeadTime)
             {
                 db.OutboxEmails.Add(BookingEmails.Remind(businesses[booking.BusinessId], booking,
                     booking.StaffMember!.Name, bookings.ManageUrl(booking.Id), now));
+                await db.SaveChangesAsync(ct);
                 queued++;
             }
-            booking.MarkReminderQueued(now);
+            await tx.CommitAsync(ct);
         }
-        await db.SaveChangesAsync(ct);
         return queued;
     }
 

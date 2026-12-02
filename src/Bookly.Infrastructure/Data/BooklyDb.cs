@@ -73,6 +73,7 @@ public sealed class BooklyDb(DbContextOptions<BooklyDb> options) : IdentityDbCon
             e.Property(x => x.Name).HasMaxLength(80);
             e.Property(x => x.Title).HasMaxLength(80);
             e.Property(x => x.ScheduleVersion).IsConcurrencyToken();
+            e.Property(x => x.Color).HasMaxLength(7);
             e.Ignore(x => x.Initials);
             e.HasOne<Business>().WithMany().HasForeignKey(x => x.BusinessId).OnDelete(DeleteBehavior.Cascade);
             e.HasMany(x => x.Services).WithMany(x => x.Staff).UsingEntity("StaffServices");
@@ -111,6 +112,8 @@ public sealed class BooklyDb(DbContextOptions<BooklyDb> options) : IdentityDbCon
             e.HasIndex(x => new { x.StaffMemberId, x.StartUtc });
             e.HasIndex(x => new { x.BusinessId, x.StartUtc });
             e.HasIndex(x => new { x.Status, x.StartUtc }); // the reminder job's "what's coming up?" query
+            e.Property(x => x.IdempotencyKey).HasMaxLength(64);
+            e.HasIndex(x => new { x.BusinessId, x.IdempotencyKey }).IsUnique().HasFilter("\"IdempotencyKey\" IS NOT NULL");
             e.HasOne<Business>().WithMany().HasForeignKey(x => x.BusinessId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.Service).WithMany().HasForeignKey(x => x.ServiceId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.StaffMember).WithMany().HasForeignKey(x => x.StaffMemberId).OnDelete(DeleteBehavior.Restrict);

@@ -7,7 +7,7 @@ using Microsoft.Extensions.Options;
 
 namespace Bookly.Infrastructure.Bookings;
 
-public sealed record BookRequest(Guid ServiceId, Guid? StaffId, DateTimeOffset StartUtc, Customer Customer);
+public sealed record BookRequest(Guid ServiceId, Guid? StaffId, DateTimeOffset StartUtc, Customer Customer, string? IdempotencyKey = null);
 
 public sealed record Booked(Booking Booking, string ManageToken);
 public sealed record SlotTaken;
@@ -46,6 +46,8 @@ public sealed class BookingService(
     public async Task<BookResult> BookAsync(BooklyDb db, Business business, BookRequest request, CancellationToken ct)
     {
         if (Problem(request.Customer) is { } problem) return new Rejected(problem);
+        if (request.IdempotencyKey is { Length: > 64 }) return new Rejected("Idempotency keys are at most 64 characters.");
+        if (await AlreadyBookedAsync(db, request.IdempotencyKey, ct) is { } earlier) return earlier;
 
         var service = await db.Services.AsNoTracking().FirstOrDefaultAsync(s => s.Id == request.ServiceId && s.IsActive, ct);
         if (service is null) return new Rejected("That service isn't offered any more.");
@@ -53,17 +55,30 @@ public sealed class BookingService(
         var day = business.LocalDay(request.StartUtc);
         for (var attempt = 0; attempt < MaxAttempts; attempt++)
         {
+            if (attempt > 0 && await AlreadyBookedAsync(db, request.IdempotencyKey, ct) is { } retried) return retried;
+
             var (slots, staff) = await FindAsync(db, business, service, request.StaffId, day, null, tracking: true, ct);
             if (!slots.Any(s => s.StartUtc == request.StartUtc)) return new SlotTaken();
 
             var chosen = staff[slots.First(s => s.StartUtc == request.StartUtc).StaffId];
             var now = Now;
             var booking = new Booking(business, service, chosen, request.StartUtc, request.Customer, now);
+            if (request.IdempotencyKey is { } key) booking.UseIdempotencyKey(key);
             db.Bookings.Add(booking);
             chosen.TouchSchedule();
             db.OutboxEmails.Add(BookingEmails.Confirmation(business, booking, chosen.Name, ManageUrl(booking.Id), now));
 
-            if (!await TrySaveAsync(db, ct)) continue; // someone else booked this person meanwhile: look again
+            try
+            {
+                if (!await TrySaveAsync(db, ct)) continue; // someone else booked this person meanwhile: look again
+            }
+            catch (DbUpdateException) when (request.IdempotencyKey is not null)
+            {
+                // The same retried request won the race on another thread; hand back its booking.
+                db.ChangeTracker.Clear();
+                if (await AlreadyBookedAsync(db, request.IdempotencyKey, ct) is { } twin) return twin;
+                throw;
+            }
 
             events.Publish(new(business.Id, booking.Id, booking.StartUtc, BookingChange.Created));
             return new Booked(booking, tokens.For(booking.Id));
@@ -146,6 +161,13 @@ public sealed class BookingService(
 
         var business = await db.Businesses.AsNoTracking().FirstAsync(b => b.Id == booking.BusinessId, ct);
         return (booking, business);
+    }
+
+    private async Task<Booked?> AlreadyBookedAsync(BooklyDb db, string? key, CancellationToken ct)
+    {
+        if (key is null) return null;
+        var booking = await db.Bookings.AsNoTracking().Include(b => b.StaffMember).FirstOrDefaultAsync(b => b.IdempotencyKey == key, ct);
+        return booking is null ? null : new Booked(booking, tokens.For(booking.Id));
     }
 
     public static string? Problem(Customer c)

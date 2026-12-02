@@ -66,6 +66,9 @@ public sealed class StaffMember : IBusinessOwned
     public string? Title { get; private set; }
     public bool IsActive { get; set; } = true;
 
+    /// <summary>Their colour on the calendar, so a glance tells you whose booking it is.</summary>
+    public string Color { get; private set; } = StaffColors.Palette[0];
+
     /// <summary>
     /// Bumped whenever a booking lands on this person's calendar. Two requests racing for the same
     /// staff member can't both save, so a slot can never be sold twice.
@@ -86,6 +89,12 @@ public sealed class StaffMember : IBusinessOwned
 
     public void TouchSchedule() => ScheduleVersion++;
 
+    public void SetColor(string color)
+    {
+        if (!HexColor.IsValid(color)) throw new ArgumentException("Use a colour like #1F8FE5.", nameof(color));
+        Color = color.ToUpperInvariant();
+    }
+
     public void SetHours(IEnumerable<(DayOfWeek Day, TimeOnly Start, TimeOnly End)> blocks)
     {
         var list = blocks.OrderBy(b => b.Day).ThenBy(b => b.Start).ToList();
@@ -103,6 +112,20 @@ public sealed class StaffMember : IBusinessOwned
 
         Hours.Clear();
         Hours.AddRange(list.Select(b => new WorkingHours(BusinessId, Id, b.Day, b.Start, b.End)));
+    }
+}
+
+public static class StaffColors
+{
+    /// <summary>Bright enough to tell apart, dark enough for white initials on top.</summary>
+    public static readonly IReadOnlyList<string> Palette =
+        ["#1F8FE5", "#E8841A", "#D8336F", "#1E9E62", "#6950F3", "#0E9F9A", "#C2410C", "#7C3AED"];
+
+    /// <summary>The first colour nobody on the team has yet, or the next one round the wheel.</summary>
+    public static string Next(IEnumerable<string> taken)
+    {
+        var used = taken.ToList();
+        return Palette.FirstOrDefault(c => !used.Contains(c, StringComparer.OrdinalIgnoreCase)) ?? Palette[used.Count % Palette.Count];
     }
 }
 

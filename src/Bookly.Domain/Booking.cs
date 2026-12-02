@@ -47,6 +47,12 @@ public sealed class Booking : IBusinessOwned
     public DateTimeOffset? CancelledAt { get; private set; }
     public DateTimeOffset? ReminderQueuedAt { get; private set; }
 
+    /// <summary>
+    /// Sent by API clients so a retried request (flaky network, double tap) returns the first booking
+    /// instead of making a second one.
+    /// </summary>
+    public string? IdempotencyKey { get; private set; }
+
     public Service? Service { get; private set; }
     public StaffMember? StaffMember { get; private set; }
 
@@ -89,6 +95,13 @@ public sealed class Booking : IBusinessOwned
     }
 
     public void MarkReminderQueued(DateTimeOffset now) => ReminderQueuedAt = now;
+
+    public void UseIdempotencyKey(string key)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        if (key.Length > 64) throw new ArgumentException("Idempotency keys are at most 64 characters.", nameof(key));
+        IdempotencyKey = key;
+    }
 
     private void Place(Guid staffId, DateTimeOffset startUtc, TimeSpan duration, TimeSpan buffer)
     {

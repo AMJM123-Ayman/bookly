@@ -46,6 +46,13 @@ public sealed partial class EmailDispatcher(
         var sent = 0;
         foreach (var email in due)
         {
+            // Lease the email for two minutes. Only one app instance can move NextAttemptAt from the value it
+            // read, so two dispatchers never send the same message.
+            var leased = await db.OutboxEmails
+                .Where(e => e.Id == email.Id && e.SentAt == null && e.NextAttemptAt == email.NextAttemptAt)
+                .ExecuteUpdateAsync(s => s.SetProperty(e => e.NextAttemptAt, now.AddMinutes(2)), ct);
+            if (leased == 0) continue;
+
             try
             {
                 await sender.SendAsync(email, ct);

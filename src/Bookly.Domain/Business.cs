@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace Bookly.Domain;
 
-public sealed partial class Business
+public sealed class Business
 {
     private Business() { }
 
@@ -67,17 +67,22 @@ public sealed partial class Business
 
     public void SetAccent(string color)
     {
-        // Goes into inline CSS and email HTML, so only a plain hex colour is accepted.
-        if (!HexColor().IsMatch(color)) throw new ArgumentException("Use a colour like #0F766E.", nameof(color));
+        if (!HexColor.IsValid(color)) throw new ArgumentException("Use a colour like #0F766E.", nameof(color));
         AccentColor = color.ToUpperInvariant();
     }
 
     public DateTimeOffset ToLocal(DateTimeOffset utc) => TimeZoneInfo.ConvertTime(utc, Zone);
 
     public DateOnly LocalDay(DateTimeOffset utc) => DateOnly.FromDateTime(ToLocal(utc).DateTime);
+}
+
+/// <summary>Colours end up in inline CSS and email HTML, so only plain #RRGGBB is accepted.</summary>
+public static partial class HexColor
+{
+    public static bool IsValid(string? color) => color is not null && Pattern().IsMatch(color);
 
     [GeneratedRegex("^#[0-9A-Fa-f]{6}$")]
-    private static partial Regex HexColor();
+    private static partial Regex Pattern();
 }
 
 public static partial class Slugs
