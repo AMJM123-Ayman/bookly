@@ -37,6 +37,11 @@ public sealed class Business
 
     public DateTimeOffset CreatedAt { get; private set; }
 
+    /// <summary>Photo across the top of the booking page.</summary>
+    public string? CoverUrl { get; private set; }
+
+    public void SetCover(string? url) => CoverUrl = WebImage.Normalize(url);
+
     public TimeZoneInfo Zone => TimeZoneInfo.FindSystemTimeZoneById(TimeZoneId);
 
     public void Rename(string name)
@@ -74,6 +79,18 @@ public sealed class Business
     public DateTimeOffset ToLocal(DateTimeOffset utc) => TimeZoneInfo.ConvertTime(utc, Zone);
 
     public DateOnly LocalDay(DateTimeOffset utc) => DateOnly.FromDateTime(ToLocal(utc).DateTime);
+}
+
+/// <summary>Image links go straight into img tags, so only absolute https URLs are kept.</summary>
+public static class WebImage
+{
+    public static string? Normalize(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return null;
+        if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps || uri.AbsoluteUri.Length > 500)
+            throw new ArgumentException("Use a full https:// link to an image.", nameof(url));
+        return uri.AbsoluteUri;
+    }
 }
 
 /// <summary>Colours end up in inline CSS and email HTML, so only plain #RRGGBB is accepted.</summary>

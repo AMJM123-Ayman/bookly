@@ -181,9 +181,40 @@ public sealed class BookingService(
         return null;
     }
 
+    /// <summary>
+    /// Free start times per day for a date range, in one round of queries. The booking page uses it to show
+    /// which days of the month still have room.
+    /// </summary>
+    public async Task<Dictionary<DateOnly, int>> FreeDaysAsync(BooklyDb db, Business business, Guid serviceId, Guid? staffId,
+        DateOnly first, DateOnly last, CancellationToken ct, Guid? ignoreBookingId = null)
+    {
+        var counts = new Dictionary<DateOnly, int>();
+        var service = await db.Services.AsNoTracking().FirstOrDefaultAsync(s => s.Id == serviceId && s.IsActive, ct);
+        var schedule = service is null ? null : await LoadScheduleAsync(db, service, staffId, first, last, ignoreBookingId, tracking: false, ct);
+
+        for (var d = first; d <= last; d = d.AddDays(1))
+        {
+            if (schedule is null) { counts[d] = 0; continue; }
+            var slots = SlotsOn(business, service!, schedule, d);
+            counts[d] = (staffId is null ? SlotFinder.Anyone(slots) : slots).Count;
+        }
+        return counts;
+    }
+
     private async Task<(IReadOnlyList<Slot> Slots, Dictionary<Guid, StaffMember> Staff)> FindAsync(
         BooklyDb db, Business business, Service service, Guid? staffId, DateOnly day, Guid? ignoreBookingId,
         bool tracking, CancellationToken ct)
+    {
+        var schedule = await LoadScheduleAsync(db, service, staffId, day, day, ignoreBookingId, tracking, ct);
+        return schedule is null ? ([], []) : (SlotsOn(business, service, schedule, day), schedule.Staff.ToDictionary(s => s.Id));
+    }
+
+    private sealed record Taken(Guid StaffId, DateTimeOffset StartUtc, DateTimeOffset EndUtc, bool IsBooking);
+
+    private sealed record Schedule(List<StaffMember> Staff, List<Taken> Taken);
+
+    private static async Task<Schedule?> LoadScheduleAsync(BooklyDb db, Service service, Guid? staffId, DateOnly first, DateOnly last,
+        Guid? ignoreBookingId, bool tracking, CancellationToken ct)
     {
         var staffQuery = db.Staff.Include(s => s.Hours)
             .Where(s => s.IsActive && s.Services.Any(x => x.Id == service.Id));
@@ -191,41 +222,41 @@ public sealed class BookingService(
         if (!tracking) staffQuery = staffQuery.AsNoTracking();
 
         var staff = await staffQuery.OrderBy(s => s.Name).ToListAsync(ct);
-        if (staff.Count == 0) return ([], []);
+        if (staff.Count == 0) return null;
 
-        // Wide enough to catch anything touching this local day in any time zone.
-        var from = new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero).AddDays(-1);
-        var to = from.AddDays(3);
+        // Wide enough to catch anything touching these local days in any time zone.
+        var from = new DateTimeOffset(first.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero).AddDays(-1);
+        var to = new DateTimeOffset(last.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero).AddDays(2);
         var ids = staff.Select(s => s.Id).ToList();
 
         var bookings = await db.Bookings.AsNoTracking()
             .Where(b => ids.Contains(b.StaffMemberId) && b.Status == BookingStatus.Confirmed
                         && b.StartUtc < to && b.BlockedUntilUtc > from && b.Id != ignoreBookingId)
-            .Select(b => new { b.StaffMemberId, b.StartUtc, b.BlockedUntilUtc })
+            .Select(b => new Taken(b.StaffMemberId, b.StartUtc, b.BlockedUntilUtc, true))
             .ToListAsync(ct);
         var timeOff = await db.TimeOff.AsNoTracking()
             .Where(t => ids.Contains(t.StaffMemberId) && t.StartUtc < to && t.EndUtc > from)
-            .Select(t => new { t.StaffMemberId, t.StartUtc, t.EndUtc })
+            .Select(t => new Taken(t.StaffMemberId, t.StartUtc, t.EndUtc, false))
             .ToListAsync(ct);
 
+        return new Schedule(staff, [.. bookings, .. timeOff]);
+    }
+
+    private IReadOnlyList<Slot> SlotsOn(Business business, Service service, Schedule schedule, DateOnly day)
+    {
         // "Anyone": the person with the fewest bookings that day gets offered first.
-        var schedules = staff
-            .OrderBy(s => bookings.Count(b => b.StaffMemberId == s.Id && business.LocalDay(b.StartUtc) == day))
+        var staffSchedules = schedule.Staff
+            .OrderBy(s => schedule.Taken.Count(t => t.IsBooking && t.StaffId == s.Id && business.LocalDay(t.StartUtc) == day))
             .Select(s => new StaffSchedule(
                 s.Id,
                 s.Hours.Select(h => new HoursBlock(h.Day, h.Start, h.End)).ToList(),
-                bookings.Where(b => b.StaffMemberId == s.Id).Select(b => new Busy(b.StartUtc, b.BlockedUntilUtc))
-                    .Concat(timeOff.Where(t => t.StaffMemberId == s.Id).Select(t => new Busy(t.StartUtc, t.EndUtc)))
-                    .ToList()))
+                schedule.Taken.Where(t => t.StaffId == s.Id).Select(t => new Busy(t.StartUtc, t.EndUtc)).ToList()))
             .ToList();
 
-        var slots = SlotFinder.Find(new SlotQuery(
+        return SlotFinder.Find(new SlotQuery(
             business.Zone, day, service.Duration, service.Buffer, business.SlotStepMinutes,
-            TimeSpan.FromMinutes(business.MinNoticeMinutes), business.HorizonDays, Now, schedules));
-
-        return (slots, staff.ToDictionary(s => s.Id));
+            TimeSpan.FromMinutes(business.MinNoticeMinutes), business.HorizonDays, Now, staffSchedules));
     }
-
     private static async Task<bool> TrySaveAsync(BooklyDb db, CancellationToken ct)
     {
         try

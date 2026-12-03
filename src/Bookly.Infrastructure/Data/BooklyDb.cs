@@ -51,6 +51,7 @@ public sealed class BooklyDb(DbContextOptions<BooklyDb> options) : IdentityDbCon
             e.Property(x => x.Tagline).HasMaxLength(140);
             e.Property(x => x.Address).HasMaxLength(200);
             e.Property(x => x.Phone).HasMaxLength(40);
+            e.Property(x => x.CoverUrl).HasMaxLength(500);
             e.Ignore(x => x.Zone);
             e.HasIndex(x => x.Slug).IsUnique();
         });
@@ -74,6 +75,7 @@ public sealed class BooklyDb(DbContextOptions<BooklyDb> options) : IdentityDbCon
             e.Property(x => x.Title).HasMaxLength(80);
             e.Property(x => x.ScheduleVersion).IsConcurrencyToken();
             e.Property(x => x.Color).HasMaxLength(7);
+            e.Property(x => x.PhotoUrl).HasMaxLength(500);
             e.Ignore(x => x.Initials);
             e.HasOne<Business>().WithMany().HasForeignKey(x => x.BusinessId).OnDelete(DeleteBehavior.Cascade);
             e.HasMany(x => x.Services).WithMany(x => x.Staff).UsingEntity("StaffServices");

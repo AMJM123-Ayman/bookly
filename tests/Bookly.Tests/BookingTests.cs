@@ -56,6 +56,21 @@ public class BookingTests(TestApp app) : IClassFixture<TestApp>
     }
 
     [Fact]
+    public async Task Month_view_counts_match_the_times_offered_each_day()
+    {
+        var s = await app.SeedAsync();
+        await app.BookAsync(s, MondayTen, staffId: null, "month@example.com");
+        var first = new DateOnly(2026, 12, 6);
+        var last = new DateOnly(2026, 12, 12);
+
+        await using var db = await app.Dbs.OpenAsync(s.Business.Id);
+        var counts = await app.Bookings.FreeDaysAsync(db, s.Business, s.Service.Id, null, first, last, default);
+
+        for (var d = first; d <= last; d = d.AddDays(1))
+            Assert.Equal((await app.Bookings.FreeSlotsAsync(db, s.Business, s.Service.Id, null, d, default)).Count, counts[d]);
+    }
+
+    [Fact]
     public async Task Moving_a_booking_can_overlap_its_own_old_time_and_keeps_the_same_person()
     {
         var s = await app.SeedAsync();

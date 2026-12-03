@@ -89,6 +89,11 @@ public sealed class StaffMember : IBusinessOwned
 
     public void TouchSchedule() => ScheduleVersion++;
 
+    /// <summary>Optional portrait shown on the calendar and the booking page.</summary>
+    public string? PhotoUrl { get; private set; }
+
+    public void SetPhoto(string? url) => PhotoUrl = WebImage.Normalize(url);
+
     public void SetColor(string color)
     {
         if (!HexColor.IsValid(color)) throw new ArgumentException("Use a colour like #1F8FE5.", nameof(color));

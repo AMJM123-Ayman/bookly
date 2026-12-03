@@ -42,6 +42,7 @@ public static class DemoData
             Phone = "+20 2 2735 1180",
         };
         clinic.SetAccent("#0F766E");
+        clinic.SetCover(Unsplash("1704455306251-b4634215d98f", 1800, 520));
 
         var studio = new Business("Studio Noor", "studio-noor", "Africa/Cairo", "EGP", now)
         {
@@ -51,6 +52,7 @@ public static class DemoData
             SlotStepMinutes = 30,
         };
         studio.SetAccent("#BE185D");
+        studio.SetCover(Unsplash("1600948836101-f9ffda59d250", 1800, 520));
         db.Businesses.AddRange(clinic, studio);
 
         var clinicServices = new[]
@@ -62,9 +64,9 @@ public static class DemoData
         };
         var clinicStaff = new[]
         {
-            Staff(clinic, "Dr. Salma Adel", "Dentist", "#D8336F", clinicServices, (9, 0, 13, 0), (14, 0, 18, 0)),
-            Staff(clinic, "Dr. Karim Fathy", "Dentist", "#E8841A", clinicServices, (12, 0, 20, 0)),
-            Staff(clinic, "Dr. Hana Mansour", "Orthodontist", "#1F8FE5", clinicServices[..2], (10, 0, 16, 0)),
+            Staff(clinic, "Dr. Salma Adel", "Dentist", "#D8336F", "1659353888906-adb3e0041693", clinicServices, (9, 0, 13, 0), (14, 0, 18, 0)),
+            Staff(clinic, "Dr. Karim Fathy", "Dentist", "#E8841A", "1612349317150-e413f6a5b16d", clinicServices, (12, 0, 20, 0)),
+            Staff(clinic, "Dr. Hana Mansour", "Orthodontist", "#1F8FE5", "1594824476967-48c8b964273f", clinicServices[..2], (10, 0, 16, 0)),
         };
 
         var studioServices = new[]
@@ -75,8 +77,8 @@ public static class DemoData
         };
         var studioStaff = new[]
         {
-            Staff(studio, "Rana Gamal", "Senior stylist", "#6950F3", studioServices[..2], (11, 0, 19, 0)),
-            Staff(studio, "Aya Samir", "Nail artist", "#0E9F9A", studioServices[2..], (12, 0, 20, 0)),
+            Staff(studio, "Rana Gamal", "Senior stylist", "#6950F3", "1614204424926-196a80bf0be8", studioServices[..2], (11, 0, 19, 0)),
+            Staff(studio, "Aya Samir", "Nail artist", "#0E9F9A", "1634510979979-4be6881d31bb", studioServices[2..], (12, 0, 20, 0)),
         };
 
         db.Services.AddRange(clinicServices.Concat(studioServices));
@@ -100,6 +102,9 @@ public static class DemoData
             "demo-password-" + Guid.NewGuid().ToString("N")[..8]); // signs in through /account/demo only
     }
 
+    // Free-to-use photos from unsplash.com, sized by their image CDN.
+    private static string Unsplash(string id, int w, int h) => $"https://images.unsplash.com/photo-{id}?w={w}&h={h}&fit=crop&q=80";
+
     private static Service Service(Business b, string name, int minutes, decimal price, int buffer, string? description)
     {
         var s = new Service(b.Id, name, minutes, price);
@@ -107,10 +112,11 @@ public static class DemoData
         return s;
     }
 
-    private static StaffMember Staff(Business b, string name, string title, string color, Service[] services, params (int H1, int M1, int H2, int M2)[] blocks)
+    private static StaffMember Staff(Business b, string name, string title, string color, string photo, Service[] services, params (int H1, int M1, int H2, int M2)[] blocks)
     {
         var m = new StaffMember(b.Id, name, title);
         m.SetColor(color);
+        m.SetPhoto(Unsplash(photo, 240, 240) + "&crop=faces");
         m.Services.AddRange(services);
         var days = new[] { DayOfWeek.Saturday, DayOfWeek.Sunday, DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday };
         m.SetHours(days.SelectMany(d => blocks.Select(x => (d, new TimeOnly(x.H1, x.M1), new TimeOnly(x.H2, x.M2)))));
