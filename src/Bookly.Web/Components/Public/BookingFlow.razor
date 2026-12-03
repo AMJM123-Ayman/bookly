@@ -8,14 +8,18 @@
     <div class="book-card">
         @if (step == Step.Done && result is not null)
         {
+            var who = StaffOf(result.Booking.StaffMemberId);
             <div class="done">
                 <div class="done-mark"><Icon Name="check" Stroke="2.4" /></div>
                 <h2>You're booked in</h2>
-                <p>We've sent the details to <b>@result.Booking.CustomerEmail</b>. See you on @Fmt.LongDay(business.LocalDay(result.Booking.StartUtc)).</p>
+                <p>We've sent the details to <b>@result.Booking.CustomerEmail</b>.</p>
                 <div class="ticket">
                     <div><span>Service</span><b>@result.Booking.ServiceName</b></div>
-                    <div><span>When</span><b>@Fmt.When(business, result.Booking.StartUtc)</b></div>
-                    <div><span>With</span><b>@StaffOf(result.Booking.StaffMemberId)?.Name</b></div>
+                    <div><span>When</span><b>@Fmt.LongDay(business.LocalDay(result.Booking.StartUtc)), @Fmt.Range(business, result.Booking.StartUtc, result.Booking.EndUtc)</b></div>
+                    @if (who is not null)
+                    {
+                        <div><span>With</span><b class="with"><Avatar Name="@who.Name" Photo="@who.Photo" Color="@who.Color" />@who.Name</b></div>
+                    }
                     @if (business.Address is { } address)
                     {
                         <div><span>Where</span><b>@address</b></div>
@@ -27,153 +31,132 @@
                 </div>
             </div>
         }
+        else if (step == Step.Service || service is null)
+        {
+            <section class="pick-service">
+                <h2>What would you like to book?</h2>
+                <p>Pick a service, then a time that suits you.</p>
+                <div class="services">
+                    @foreach (var s in services)
+                    {
+                        <button type="button" class="svc" @onclick="() => PickService(s)">
+                            <div>
+                                <b>@s.Name</b>
+                                <small>@(s.Description ?? "")</small>
+                            </div>
+                            <span class="svc-meta"><span>@Fmt.Minutes(s.DurationMinutes)</span><b>@Fmt.Money(s.Price, business.Currency)</b></span>
+                        </button>
+                    }
+                    @if (services.Count == 0)
+                    {
+                        <div class="no-times">No services are open for online booking right now.</div>
+                    }
+                </div>
+            </section>
+        }
         else
         {
             <div class="book-layout">
-                <section>
-                    <nav class="steps" aria-label="Booking steps">
-                        @foreach (var (s, label) in StepLabels)
+                <aside class="book-info">
+                    <button type="button" class="back" @onclick="BackToServices"><Icon Name="left" /> All services</button>
+                    <h2>@service.Name</h2>
+                    @if (service.Description is { } d)
+                    {
+                        <p class="desc">@d</p>
+                    }
+                    <div class="info-facts">
+                        <div><Icon Name="clock" /> @Fmt.Minutes(service.DurationMinutes)</div>
+                        <div><Icon Name="layers" /> @Fmt.Money(service.Price, business.Currency), paid at the venue</div>
+                        @if (step == Step.Details && slot is { } picked)
                         {
-                            var state = s == step ? "on" : s < step ? "done" : "";
-                            <button type="button" class="@state" disabled="@(s >= step)" @onclick="() => GoTo(s)">
-                                <i>@((int)s + 1)</i><span>@label</span>
-                            </button>
+                            <div class="picked"><Icon Name="calendar" /> <span>@Fmt.LongDay(business.LocalDay(picked.StartUtc))<br /><b>@Fmt.Range(business, picked.StartUtc, picked.StartUtc.AddMinutes(service.DurationMinutes))</b></span></div>
                         }
-                    </nav>
+                    </div>
 
+                    @if (step == Step.Time && service.Staff.Count > 1)
+                    {
+                        <div class="who-label">With</div>
+                        <div class="who" role="group" aria-label="Who">
+                            <button type="button" class="@(staffId is null ? "on" : "")" @onclick="() => PickStaff(null)">
+                                <span class="any"><Icon Name="users" /></span>
+                                <span><b>Anyone available</b><small>Earliest time</small></span>
+                            </button>
+                            @foreach (var m in service.Staff)
+                            {
+                                <button type="button" class="@(staffId == m.Id ? "on" : "")" @onclick="() => PickStaff(m.Id)">
+                                    <Avatar Name="@m.Name" Photo="@m.Photo" Color="@m.Color" />
+                                    <span><b>@m.Name</b><small>@(m.Title ?? "Staff")</small></span>
+                                </button>
+                            }
+                        </div>
+                    }
+                    else if (step == Step.Details && slot is { } chosen && StaffOf(chosen.StaffId) is { } person)
+                    {
+                        <div class="who-label">With</div>
+                        <div class="who"><div class="on static"><Avatar Name="@person.Name" Photo="@person.Photo" Color="@person.Color" /><span><b>@person.Name</b><small>@(person.Title ?? "Staff")</small></span></div></div>
+                        <button type="button" class="back change" @onclick="() => GoTo(Step.Time)">Change time</button>
+                    }
+                </aside>
+
+                <section class="book-pane">
                     @if (notice is not null)
                     {
                         <div class="notice @(noticeIsError ? "error" : "")" role="status"><Icon Name="alert" /> <span>@notice</span></div>
                     }
 
-                    @switch (step)
+                    @if (step == Step.Time)
                     {
-                        case Step.Service:
-                            <h2>What are you booking?</h2>
-                            <p>You'll choose a time next.</p>
-                            <div class="step-body services">
-                                @foreach (var s in services)
-                                {
-                                    <button type="button" class="svc @(s.Id == service?.Id ? "on" : "")" @onclick="() => PickService(s)">
-                                        <b>@s.Name</b>
-                                        <small>@Fmt.Minutes(s.DurationMinutes)@(s.Description is null ? "" : $" · {s.Description}")</small>
-                                        <span class="price">@Fmt.Money(s.Price, business.Currency)</span>
-                                    </button>
-                                }
-                                @if (services.Count == 0)
-                                {
-                                    <div class="no-times">No services are open for online booking right now.</div>
-                                }
+                        <SlotPicker Business="business" ServiceId="service.Id" StaffId="staffId" Selected="pending?.StartUtc"
+                                    OnPick="s => pending = s" ConfirmLabel="Next" OnConfirm="PickTime" OnSelectedTaken="() => pending = null" />
+                        <p class="zone-note">Times are in @ZoneName local time.</p>
+                    }
+                    else if (step == Step.Details)
+                    {
+                        <h2>Your details</h2>
+                        <p class="pane-sub">We'll email your confirmation and a reminder the day before.</p>
+                        <EditForm Model="form" OnValidSubmit="ConfirmAsync" class="form" FormName="book">
+                            <DataAnnotationsValidator />
+                            <label>
+                                Full name
+                                <InputText @bind-Value="form.Name" autocomplete="name" />
+                                <ValidationMessage For="() => form.Name" />
+                            </label>
+                            <div class="row">
+                                <label>
+                                    Email
+                                    <InputText type="email" @bind-Value="form.Email" autocomplete="email" />
+                                    <ValidationMessage For="() => form.Email" />
+                                </label>
+                                <label>
+                                    <span>Phone <i>(optional)</i></span>
+                                    <InputText type="tel" @bind-Value="form.Phone" autocomplete="tel" />
+                                    <ValidationMessage For="() => form.Phone" />
+                                </label>
                             </div>
-                            break;
-
-                        case Step.Time when service is not null:
-                            <h2>Pick a time</h2>
-                            <p>Times are in @ZoneName local time.</p>
-                            <div class="step-body">
-                                @if (service.Staff.Count > 1)
-                                {
-                                    <div class="who" role="group" aria-label="Who">
-                                        <button type="button" class="@(staffId is null ? "on" : "")" @onclick="() => PickStaff(null)">
-                                            <span class="face"><Icon Name="users" /></span> Anyone available
-                                        </button>
-                                        @foreach (var m in service.Staff)
-                                        {
-                                            <button type="button" class="@(staffId == m.Id ? "on" : "")" @onclick="() => PickStaff(m.Id)">
-                                                <span class="face" style="--c:@m.Color">@Fmt.Initials(m.Name)</span> @m.Name
-                                            </button>
-                                        }
-                                    </div>
-                                }
-                                <TimePicker Business="business" ServiceId="service.Id" StaffId="staffId" Selected="slot?.StartUtc" OnPick="PickTime" />
+                            <label>
+                                <span>Anything we should know? <i>(optional)</i></span>
+                                <InputTextArea @bind-Value="form.Notes" rows="3" />
+                                <ValidationMessage For="() => form.Notes" />
+                            </label>
+                            <div class="form-foot">
+                                <button type="submit" class="book-btn" disabled="@busy">
+                                    @if (busy)
+                                    {
+                                        <span class="spinner"></span>
+                                    }
+                                    Confirm booking
+                                </button>
+                                <small>No account needed. You can cancel from the email.</small>
                             </div>
-                            break;
-
-                        case Step.Details when slot is not null:
-                            <h2>Last step: your details</h2>
-                            <p>We'll email your confirmation and a reminder the day before.</p>
-                            <div class="step-body">
-                                <EditForm Model="form" OnValidSubmit="ConfirmAsync" class="form" FormName="book">
-                                    <DataAnnotationsValidator />
-                                    <label>
-                                        Full name
-                                        <InputText @bind-Value="form.Name" autocomplete="name" />
-                                        <ValidationMessage For="() => form.Name" />
-                                    </label>
-                                    <div class="row">
-                                        <label>
-                                            Email
-                                            <InputText type="email" @bind-Value="form.Email" autocomplete="email" />
-                                            <ValidationMessage For="() => form.Email" />
-                                        </label>
-                                        <label>
-                                            <span>Phone <i>(optional)</i></span>
-                                            <InputText type="tel" @bind-Value="form.Phone" autocomplete="tel" />
-                                            <ValidationMessage For="() => form.Phone" />
-                                        </label>
-                                    </div>
-                                    <label>
-                                        <span>Anything we should know? <i>(optional)</i></span>
-                                        <InputTextArea @bind-Value="form.Notes" rows="3" />
-                                        <ValidationMessage For="() => form.Notes" />
-                                    </label>
-                                    <div class="form-foot">
-                                        <button type="submit" class="book-btn" disabled="@busy">
-                                            @if (busy)
-                                            {
-                                                <span class="spinner"></span>
-                                            }
-                                            Confirm booking
-                                        </button>
-                                        <small>No account needed. You can cancel from the email.</small>
-                                    </div>
-                                </EditForm>
-                            </div>
-                            break;
+                        </EditForm>
                     }
                 </section>
-
-                <aside class="book-summary @(service is null ? "" : "has-pick")" aria-label="Your booking">
-                    <div class="sum-title">Your booking</div>
-                    @if (service is null)
-                    {
-                        <p class="sum-empty">Pick a service to get started.</p>
-                    }
-                    else
-                    {
-                        <div class="sum-list">
-                            <div class="sum-item">
-                                <Icon Name="scissors" />
-                                <div><b>@service.Name</b><small>@Fmt.Minutes(service.DurationMinutes)</small></div>
-                            </div>
-                            @if (slot is { } picked)
-                            {
-                                <div class="sum-item">
-                                    <Icon Name="clock" />
-                                    <div><b>@Fmt.LongDay(business.LocalDay(picked.StartUtc))</b><small>@Fmt.Range(business, picked.StartUtc, picked.StartUtc.AddMinutes(service.DurationMinutes))</small></div>
-                                </div>
-                                @if (StaffOf(picked.StaffId) is { } person)
-                                {
-                                    <div class="sum-item">
-                                        <span class="face" style="--c:@person.Color">@Fmt.Initials(person.Name)</span>
-                                        <div><b>@person.Name</b><small>@(staffId is null ? "First available" : "Your choice")</small></div>
-                                    </div>
-                                }
-                            }
-                            <div class="sum-total"><span>Total</span><b>@Fmt.Money(service.Price, business.Currency)</b></div>
-                            <p class="sum-note">Pay at the venue. Free to cancel until your appointment.</p>
-                        </div>
-                    }
-                </aside>
             </div>
         }
     </div>
 }
-
 @code {
     private enum Step { Service, Time, Details, Done }
-
-    private static readonly (Step, string)[] StepLabels = [(Step.Service, "Service"), (Step.Time, "Time"), (Step.Details, "Details")];
 
     [Parameter] public string Slug { get; set; } = "";
 
@@ -182,6 +165,7 @@
     private ServiceView? service;
     private Guid? staffId;
     private Slot? slot;
+    private Slot? pending;
     private Step step = Step.Service;
     private BookingForm form = new();
     private bool busy;
@@ -205,7 +189,7 @@
             .Where(s => s.IsActive && s.Staff.Any(m => m.IsActive))
             .OrderBy(s => s.SortOrder).ThenBy(s => s.Name)
             .Select(s => new ServiceView(s.Id, s.Name, s.Description, s.DurationMinutes, s.Price,
-                s.Staff.Where(m => m.IsActive).OrderBy(m => m.Name).Select(m => new StaffView(m.Id, m.Name, m.Color)).ToList()))
+                s.Staff.Where(m => m.IsActive).OrderBy(m => m.Name).Select(m => new StaffView(m.Id, m.Name, m.Title, m.Color, m.PhotoUrl)).ToList()))
             .ToListAsync();
 
         Events.Changed += OnBookingChanged;
@@ -227,11 +211,19 @@
     {
         staffId = id;
         slot = null;
+        pending = null;
+    }
+
+    private void BackToServices()
+    {
+        step = Step.Service;
+        notice = null;
     }
 
     private void PickTime(Slot picked)
     {
         slot = picked;
+        pending = null;
         notice = null;
         attemptKey = Guid.NewGuid().ToString("N");
         step = Step.Details;
@@ -283,6 +275,7 @@
             : "That time was just booked. Please pick another one.";
         noticeIsError = false;
         slot = null;
+        pending = null;
         step = Step.Time;
     }
 
@@ -305,5 +298,5 @@
     public void Dispose() => Events.Changed -= OnBookingChanged;
 
     private sealed record ServiceView(Guid Id, string Name, string? Description, int DurationMinutes, decimal Price, List<StaffView> Staff);
-    private sealed record StaffView(Guid Id, string Name, string Color);
+    private sealed record StaffView(Guid Id, string Name, string? Title, string Color, string? Photo);
 }

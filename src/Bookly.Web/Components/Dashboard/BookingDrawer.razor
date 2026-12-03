@@ -56,7 +56,7 @@
                     </div>
                 </div>
                 <div class="book embed">
-                    <TimePicker Business="Business" ServiceId="booking.ServiceId" StaffId="staffId" IgnoreBookingId="booking.Id"
+                    <SlotPicker Stacked="true" Business="Business" ServiceId="booking.ServiceId" StaffId="staffId" IgnoreBookingId="booking.Id"
                                 Selected="pickedTime" OnPick="s => pickedTime = s.StartUtc" OnSelectedTaken="() => pickedTime = null" />
                 </div>
                 break;
@@ -86,7 +86,7 @@
                 @if (serviceId != Guid.Empty)
                 {
                     <div class="book embed">
-                        <TimePicker Business="Business" ServiceId="serviceId" StaffId="staffId" Selected="pickedTime"
+                        <SlotPicker Stacked="true" Business="Business" ServiceId="serviceId" StaffId="staffId" Selected="pickedTime"
                                     OnPick="s => pickedTime = s.StartUtc" OnSelectedTaken="() => pickedTime = null" />
                     </div>
                 }

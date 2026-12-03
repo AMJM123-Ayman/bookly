@@ -34,7 +34,7 @@
 <section class="panel">
     @if (rows.Count == 0)
     {
-        <div class="empty"><b>Nothing here</b>@(string.IsNullOrWhiteSpace(search) ? "No bookings match these filters." : $"No bookings match \"{search}\".")</div>
+        <div class="empty"><div class="empty-ico"><Icon Name="search" /></div><b>Nothing here</b>@(string.IsNullOrWhiteSpace(search) ? "No bookings match these filters." : $"No bookings match \"{search}\".")</div>
     }
     else
     {
@@ -50,7 +50,7 @@
                             <td class="when"><b>@Fmt.Time(Business.ToLocal(b.StartUtc))</b><small>@Fmt.Day(Business.LocalDay(b.StartUtc))</small></td>
                             <td>@b.CustomerName<small>@b.CustomerEmail</small></td>
                             <td>@b.ServiceName</td>
-                            <td><span class="who" style="--c:@(staff.TryGetValue(b.StaffMemberId, out var m) ? m.Color : "#111111")"><i></i>@(m?.Name)</span></td>
+                            <td>@if (staff.TryGetValue(b.StaffMemberId, out var m)) {<span class="who"><Avatar Name="@m.Name" Photo="@m.PhotoUrl" Color="@m.Color" />@m.Name</span>}</td>
                             <td class="num">@Fmt.Money(b.Price, Business.Currency)</td>
                             <td><span class="badge @b.Status">@Fmt.Status(b.Status)</span></td>
                         </tr>

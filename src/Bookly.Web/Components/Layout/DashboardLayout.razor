@@ -4,6 +4,7 @@
 @inject TenantDb Dbs
 @inject BookingEvents Events
 @inject NavigationManager Nav
+@inject TimeProvider Clock
 
 @if (workspace is null)
 {
@@ -20,8 +21,8 @@ else
 
         <aside class="rail" @onclick="() => navOpen = false">
             <a class="rail-brand" href="/app">
-                <span class="biz-mark">@Fmt.Initials(biz.Name)</span>
-                <div><b>@biz.Name</b><small>Bookly</small></div>
+                <span class="biz-mark">@if (biz.CoverUrl is { } cover) {<img src="@cover" alt="" referrerpolicy="no-referrer" />} else {@Fmt.Initials(biz.Name)}</span>
+                <div><b>@biz.Name</b><small>@(biz.Address ?? "Bookly")</small></div>
             </a>
             <nav aria-label="Dashboard">
                 <NavLink class="rail-link" href="/app" Match="NavLinkMatch.All"><Icon Name="home" /> Overview</NavLink>
@@ -31,11 +32,39 @@ else
                 <NavLink class="rail-link" href="/app/staff"><Icon Name="users" /> Staff</NavLink>
                 <NavLink class="rail-link" href="/app/settings"><Icon Name="settings" /> Settings</NavLink>
             </nav>
+
+            <div class="mini" aria-label="This month">
+                <div class="mini-head">@today.ToString("MMMM", Fmt.En) <span>@today.Year</span></div>
+                <div class="mini-grid">
+                    @foreach (var d in WeekHeader)
+                    {
+                        <i>@d</i>
+                    }
+                    @foreach (var d in MonthCells)
+                    {
+                        <a href="/app/calendar?date=@Fmt.Iso(d)" class="@(d == today ? "today" : "") @(d.Month != today.Month ? "out" : "") @(busyDays.Contains(d) ? "has" : "")">@d.Day</a>
+                    }
+                </div>
+            </div>
+
+            @if (team.Count > 0)
+            {
+                <div>
+                    <div class="rail-label">Team</div>
+                    <div class="team">
+                        @foreach (var m in team)
+                        {
+                            <a href="/app/staff" style="--c:@m.Color"><Avatar Name="@m.Name" Photo="@m.PhotoUrl" Color="@m.Color" /><span>@m.Name</span><i></i></a>
+                        }
+                    </div>
+                </div>
+            }
+
             <div class="rail-foot">
                 <a class="rail-link" href="/b/@biz.Slug" target="_blank" rel="noopener"><Icon Name="external" /> Booking page</a>
                 <div class="rail-user">
                     <span class="avatar">@Fmt.Initials(workspace.OwnerName)</span>
-                    <span>@workspace.OwnerName</span>
+                    <div><b>@workspace.OwnerName</b><small>Owner</small></div>
                     <form method="post" action="/account/logout">
                         <AntiforgeryToken />
                         <input type="hidden" name="returnUrl" value="/" />
@@ -75,6 +104,39 @@ else
     private Workspace? workspace;
     private readonly List<Toast> toasts = [];
     private bool navOpen;
+    private DateOnly today;
+    private List<StaffMember> team = [];
+    private HashSet<DateOnly> busyDays = [];
+
+    private DayOfWeek FirstDay => TimeZones.WorkWeek(workspace!.Business.TimeZoneId).First() == DayOfWeek.Sunday ? DayOfWeek.Saturday : DayOfWeek.Monday;
+
+    private IEnumerable<string> WeekHeader => Enumerable.Range(0, 7).Select(i => ((DayOfWeek)(((int)FirstDay + i) % 7)).ToString()[..1]);
+
+    // Whole weeks covering this month, starting on the business's first day of the week.
+    private IEnumerable<DateOnly> MonthCells
+    {
+        get
+        {
+            var first = new DateOnly(today.Year, today.Month, 1);
+            var start = first.AddDays(-((7 + (int)first.DayOfWeek - (int)FirstDay) % 7));
+            var last = first.AddMonths(1).AddDays(-1);
+            for (var d = start; d <= last || d.DayOfWeek != FirstDay; d = d.AddDays(1)) yield return d;
+        }
+    }
+
+    private async Task LoadSidebarAsync()
+    {
+        var biz = workspace!.Business;
+        today = biz.LocalDay(Clock.GetUtcNow());
+        await using var db = await Dbs.OpenAsync(biz.Id);
+        team = await db.Staff.AsNoTracking().Where(m => m.IsActive).OrderBy(m => m.Name).ToListAsync();
+        var from = Clock.GetUtcNow().AddDays(-40);
+        var to = from.AddDays(90);
+        var starts = await db.Bookings.AsNoTracking()
+            .Where(b => b.Status != BookingStatus.Cancelled && b.StartUtc >= from && b.StartUtc < to)
+            .Select(b => b.StartUtc).ToListAsync();
+        busyDays = starts.Select(biz.LocalDay).ToHashSet();
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -88,6 +150,7 @@ else
         }
 
         workspace = new Workspace(business, user.DisplayName());
+        await LoadSidebarAsync();
         workspace.Toasted += ShowToast;
         workspace.BusinessChanged += () => InvokeAsync(StateHasChanged);
         Events.Changed += OnBookingChanged;
@@ -99,6 +162,8 @@ else
         _ = InvokeAsync(async () =>
         {
             workspace.RaiseBookingChanged(change);
+            await LoadSidebarAsync();
+            StateHasChanged();
             if (change.Change != BookingChange.Created) return;
 
             await using var db = await Dbs.OpenAsync(workspace.Business.Id);

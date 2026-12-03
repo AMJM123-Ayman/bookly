@@ -1,4 +1,8 @@
-<header class="book-top">
+<header class="book-top @(Business.CoverUrl is null ? "plain" : "")">
+    @if (Business.CoverUrl is { } cover)
+    {
+        <img class="book-cover" src="@cover" alt="" referrerpolicy="no-referrer" />
+    }
     <div class="book-wrap">
         <div class="book-biz">
             <div class="book-logo" aria-hidden="true">@Fmt.Initials(Business.Name)</div>

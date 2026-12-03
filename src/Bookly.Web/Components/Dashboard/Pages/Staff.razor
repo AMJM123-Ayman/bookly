@@ -26,7 +26,7 @@ else
             var days = m.Hours.Select(h => h.Day).ToHashSet();
             <button type="button" class="person @(m.IsActive ? "" : "inactive")" style="--c:@m.Color" @key="m.Id" @onclick="() => EditAsync(m)">
                 <header>
-                    <span class="avatar">@Fmt.Initials(m.Name)</span>
+                    <Avatar Name="@m.Name" Photo="@m.PhotoUrl" Color="@m.Color" Class="ring" />
                     <div><b>@m.Name</b><small>@(m.Title ?? "Staff")@(m.IsActive ? "" : " · not bookable")</small></div>
                 </header>
                 <div class="week">
@@ -61,6 +61,15 @@ else
                         <label for="st-title">Role</label>
                         <InputText id="st-title" @bind-Value="form.Title" placeholder="e.g. Dentist, Stylist" />
                     </div>
+                </div>
+
+                <div class="field">
+                    <span class="label">Photo</span>
+                    <div class="photo-field">
+                        <Avatar Name="@form.Name" Photo="@PreviewPhoto" Color="@form.Color" />
+                        <InputText @bind-Value="form.PhotoUrl" placeholder="https://… link to a square photo" />
+                    </div>
+                    <span class="hint">Shown on the calendar and the booking page. Leave empty to use initials.</span>
                 </div>
 
                 <div class="field">
@@ -177,6 +186,8 @@ else
     private DateOnly offFrom, offTo;
     private string? offReason;
 
+    private string? PreviewPhoto => form?.PhotoUrl is { } u && u.StartsWith("https://", StringComparison.Ordinal) ? u : null;
+
     private IEnumerable<DayOfWeek> WeekOrder
     {
         get
@@ -213,6 +224,7 @@ else
             Title = m?.Title,
             IsActive = m?.IsActive ?? true,
             Color = m?.Color ?? StaffColors.Next(people.Select(p => p.Color)),
+            PhotoUrl = m?.PhotoUrl,
             ServiceIds = m?.Services.Select(s => s.Id).ToHashSet() ?? services.Select(s => s.Id).ToHashSet(),
             Days = WeekOrder.Select(d =>
             {
@@ -300,6 +312,7 @@ else
 
             member.IsActive = form.IsActive;
             member.SetColor(form.Color);
+            member.SetPhoto(form.PhotoUrl);
             member.SetHours(form.Days.Where(d => d.Works).SelectMany(d => d.Split
                 ? new[] { (d.Day, d.Start1, d.End1), (d.Day, d.Start2, d.End2) }
                 : [(d.Day, d.Start1, d.End1)]));
@@ -359,6 +372,8 @@ else
         public string? Title { get; set; }
         public bool IsActive { get; set; } = true;
         public string Color { get; set; } = StaffColors.Palette[0];
+        [StringLength(500)]
+        public string? PhotoUrl { get; set; }
         public HashSet<Guid> ServiceIds { get; set; } = [];
         public List<DayRow> Days { get; set; } = [];
     }

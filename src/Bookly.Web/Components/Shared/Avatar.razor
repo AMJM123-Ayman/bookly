@@ -1,0 +1,17 @@
+<span class="avatar @Class" style="--c:@Color" title="@Name">
+    @if (Photo is not null)
+    {
+        <img src="@Photo" alt="" loading="lazy" referrerpolicy="no-referrer" />
+    }
+    else
+    {
+        @Fmt.Initials(Name)
+    }
+</span>
+
+@code {
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+    [Parameter] public string? Photo { get; set; }
+    [Parameter] public string? Color { get; set; }
+    [Parameter] public string? Class { get; set; }
+}

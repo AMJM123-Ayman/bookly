@@ -1,0 +1,179 @@
+@implements IDisposable
+@inject TenantDb Dbs
+@inject BookingService Bookings
+@inject BookingEvents Events
+
+<div class="slot-picker @(Stacked ? "stacked" : "")">
+    <div class="month-pane">
+        <div class="month-head">
+            <b>@month.ToString("MMMM", Fmt.En) <span>@month.Year</span></b>
+            <div class="month-nav">
+                <button type="button" aria-label="Previous month" disabled="@(month <= FirstOfMonth(today))" @onclick="() => MoveMonthAsync(-1)"><Icon Name="left" /></button>
+                <button type="button" aria-label="Next month" disabled="@(month.AddMonths(1) > lastDay)" @onclick="() => MoveMonthAsync(1)"><Icon Name="right" /></button>
+            </div>
+        </div>
+        <div class="month-grid" role="grid" aria-label="Pick a day">
+            @foreach (var name in WeekHeader)
+            {
+                <i>@name</i>
+            }
+            @foreach (var d in Cells)
+            {
+                if (d is not { } date)
+                {
+                    <span class="blank"></span>
+                    continue;
+                }
+                var free = counts.GetValueOrDefault(date);
+                <button type="button" class="@(date == day ? "on" : "") @(free > 0 ? "free" : "") @(date == today ? "today" : "")"
+                        disabled="@(free == 0)" aria-pressed="@(date == day)" aria-label="@($"{Fmt.LongDay(date)}, {free} free times")"
+                        @onclick="() => PickDayAsync(date)">@date.Day</button>
+            }
+        </div>
+    </div>
+
+    <div class="times-pane">
+        <h3>@(day == today ? "Today" : day.ToString("dddd", Fmt.En)) <span>@day.ToString("d MMM", Fmt.En)</span></h3>
+        @if (loading)
+        {
+            <div class="times">
+                @for (var i = 0; i < 6; i++)
+                {
+                    <div class="skeleton"></div>
+                }
+            </div>
+        }
+        else if (slots.Count == 0)
+        {
+            <p class="no-times">No free times on this day.</p>
+        }
+        else
+        {
+            <div class="times">
+                @{ var i = 0; }
+                @foreach (var slot in slots)
+                {
+                    var on = Selected == slot.StartUtc;
+                    if (on && ConfirmLabel is not null)
+                    {
+                        <div class="time-pick" style="--i:@(i++)">
+                            <span class="time on">@Fmt.Time(Business.ToLocal(slot.StartUtc))</span>
+                            <button type="button" class="time-next" @onclick="() => OnConfirm.InvokeAsync(slot)">@ConfirmLabel</button>
+                        </div>
+                    }
+                    else
+                    {
+                        <button type="button" class="time @(on ? "on" : "")" style="--i:@(i++)" aria-pressed="@on" @onclick="() => OnPick.InvokeAsync(slot)">
+                            @Fmt.Time(Business.ToLocal(slot.StartUtc))
+                        </button>
+                    }
+                }
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Business Business { get; set; } = default!;
+    [Parameter, EditorRequired] public Guid ServiceId { get; set; }
+    [Parameter] public Guid? StaffId { get; set; }
+    [Parameter] public Guid? IgnoreBookingId { get; set; }
+    [Parameter] public DateTimeOffset? Selected { get; set; }
+    [Parameter] public EventCallback<Slot> OnPick { get; set; }
+    /// <summary>When set, the picked time gets a button with this label next to it, which raises OnConfirm.</summary>
+    [Parameter] public string? ConfirmLabel { get; set; }
+    [Parameter] public EventCallback<Slot> OnConfirm { get; set; }
+    /// <summary>Raised when the selected time disappears because someone else just booked it.</summary>
+    [Parameter] public EventCallback OnSelectedTaken { get; set; }
+    /// <summary>Month above times, for narrow places like the dashboard drawer.</summary>
+    [Parameter] public bool Stacked { get; set; }
+
+    private DateOnly today, lastDay, month, day;
+    private Dictionary<DateOnly, int> counts = [];
+    private IReadOnlyList<Slot> slots = [];
+    private bool loading = true;
+    private (Guid, Guid?) loadedFor;
+
+    private DayOfWeek FirstDay => TimeZones.WorkWeek(Business.TimeZoneId).First() == DayOfWeek.Sunday ? DayOfWeek.Saturday : DayOfWeek.Monday;
+
+    private IEnumerable<string> WeekHeader => Enumerable.Range(0, 7).Select(i => ((DayOfWeek)(((int)FirstDay + i) % 7)).ToString()[..3]);
+
+    private IEnumerable<DateOnly?> Cells
+    {
+        get
+        {
+            var lead = (7 + (int)month.DayOfWeek - (int)FirstDay) % 7;
+            for (var i = 0; i < lead; i++) yield return null;
+            for (var d = month; d.Month == month.Month; d = d.AddDays(1)) yield return d;
+        }
+    }
+
+    private static DateOnly FirstOfMonth(DateOnly d) => new(d.Year, d.Month, 1);
+
+    protected override void OnInitialized() => Events.Changed += OnBookingChanged;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loadedFor == (ServiceId, StaffId)) return;
+        loadedFor = (ServiceId, StaffId);
+
+        today = Business.LocalDay(Bookings.Now);
+        lastDay = today.AddDays(Business.HorizonDays);
+        var wanted = Selected is { } s ? Business.LocalDay(s) : (DateOnly?)null;
+        month = FirstOfMonth(wanted is { } w && w >= today ? w : today);
+
+        await LoadMonthAsync();
+        day = wanted is { } wd && counts.GetValueOrDefault(wd) > 0 ? wd : FirstFreeDay();
+        await LoadSlotsAsync();
+    }
+
+    private DateOnly FirstFreeDay() => counts.Where(c => c.Value > 0).Select(c => c.Key).DefaultIfEmpty(month < today ? today : month).Min();
+
+    private async Task MoveMonthAsync(int months)
+    {
+        month = month.AddMonths(months);
+        loading = true;
+        await LoadMonthAsync();
+        day = FirstFreeDay();
+        await LoadSlotsAsync();
+    }
+
+    private async Task PickDayAsync(DateOnly d)
+    {
+        day = d;
+        loading = true;
+        await LoadSlotsAsync();
+    }
+
+    private async Task LoadMonthAsync()
+    {
+        var first = month < today ? today : month;
+        var last = month.AddMonths(1).AddDays(-1);
+        if (last > lastDay) last = lastDay;
+
+        await using var db = await Dbs.OpenAsync(Business.Id);
+        counts = last < first ? [] : await Bookings.FreeDaysAsync(db, Business, ServiceId, StaffId, first, last, default, IgnoreBookingId);
+    }
+
+    private async Task LoadSlotsAsync()
+    {
+        await using var db = await Dbs.OpenAsync(Business.Id);
+        slots = await Bookings.FreeSlotsAsync(db, Business, ServiceId, StaffId, day, default, IgnoreBookingId);
+        loading = false;
+    }
+
+    private void OnBookingChanged(BookingChanged change)
+    {
+        if (change.BusinessId != Business.Id) return;
+        _ = InvokeAsync(async () =>
+        {
+            await LoadMonthAsync();
+            await LoadSlotsAsync();
+            if (Selected is { } picked && Business.LocalDay(picked) == day && !slots.Any(s => s.StartUtc == picked))
+                await OnSelectedTaken.InvokeAsync();
+            StateHasChanged();
+        });
+    }
+
+    public void Dispose() => Events.Changed -= OnBookingChanged;
+}

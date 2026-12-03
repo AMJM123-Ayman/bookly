@@ -17,22 +17,22 @@
 
 <div class="kpis">
     <div class="kpi" style="--i:0">
-        <span>Today</span>
+        <header><Icon Name="calendar" /> Today</header>
         <b>@todayCount</b>
         <small>@(nextUp is { } n ? $"Next at {Fmt.Time(Business.ToLocal(n.StartUtc))}" : todayCount > 0 ? "All done for today" : "Nothing booked")</small>
     </div>
     <div class="kpi" style="--i:1">
-        <span>Next 7 days</span>
+        <header><Icon Name="list" /> Next 7 days</header>
         <b>@weekCount</b>
         <small>@newToday new in the last 24 hours</small>
     </div>
     <div class="kpi" style="--i:2">
-        <span>Expected revenue</span>
+        <header><Icon Name="layers" /> Expected revenue</header>
         <b>@Fmt.Money(weekRevenue, Business.Currency)</b>
         <small>Next 7 days, confirmed bookings</small>
     </div>
     <div class="kpi" style="--i:3">
-        <span>No-show rate</span>
+        <header><Icon Name="alert" /> No-show rate</header>
         <b>@(closedVisits == 0 ? "–" : $"{noShows * 100.0 / closedVisits:0.#}%")</b>
         <small>@noShows of @closedVisits visits, last 30 days</small>
     </div>
@@ -42,23 +42,24 @@
     <section class="panel">
         <header class="panel-head">
             <h2>Today's schedule</h2>
-            <span class="panel-meta mono">@todayList.Count bookings</span>
+            <span class="panel-meta">@todayList.Count bookings</span>
         </header>
         @if (todayList.Count == 0)
         {
-            <div class="empty"><b>A quiet day</b>No bookings today. Share your booking page to fill it up.</div>
+            <div class="empty"><div class="empty-ico"><Icon Name="calendar" /></div><b>A quiet day</b>No bookings today. Share your booking page to fill it up.</div>
         }
         else
         {
             <ul class="agenda">
                 @foreach (var b in todayList)
                 {
-                    <li class="@(b.EndUtc < Now ? "past" : "")" style="--c:@colors.GetValueOrDefault(b.StaffMemberId, "#111111")" @onclick="() => OpenBooking(b.Id)">
-                        <i></i>
+                    var m = staff.GetValueOrDefault(b.StaffMemberId);
+                    <li class="@(b.EndUtc < Now ? "past" : "")" @onclick="() => OpenBooking(b.Id)">
                         <time>@Fmt.Time(Business.ToLocal(b.StartUtc))</time>
+                        <Avatar Name="@(m?.Name ?? "")" Photo="@m?.PhotoUrl" Color="@m?.Color" Class="ring" />
                         <div>
                             <b>@b.CustomerName</b>
-                            <small>@b.ServiceName · @staffNames.GetValueOrDefault(b.StaffMemberId)</small>
+                            <small>@b.ServiceName · @m?.Name</small>
                         </div>
                         <span class="badge @b.Status">@Fmt.Status(b.Status)</span>
                     </li>
@@ -108,8 +109,7 @@
     private Booking? nextUp;
     private List<Booking> todayList = [];
     private Dictionary<DateOnly, int> perDay = [];
-    private Dictionary<Guid, string> staffNames = [];
-    private Dictionary<Guid, string> colors = [];
+    private Dictionary<Guid, StaffMember> staff = [];
     private bool drawerOpen, copied;
     private Guid? drawerBooking;
 
@@ -133,9 +133,7 @@
             .Where(b => b.StartUtc >= from && b.StartUtc < to)
             .OrderBy(b => b.StartUtc)
             .ToListAsync();
-        var staff = await db.Staff.AsNoTracking().ToListAsync();
-        staffNames = staff.ToDictionary(m => m.Id, m => m.Name);
-        colors = staff.ToDictionary(m => m.Id, m => m.Color);
+        staff = await db.Staff.AsNoTracking().ToDictionaryAsync(m => m.Id);
 
         var live = bookings.Where(b => b.Status != BookingStatus.Cancelled).ToList();
         todayList = live.Where(b => Business.LocalDay(b.StartUtc) == Today).ToList();

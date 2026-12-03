@@ -42,7 +42,7 @@
                     <div class="step-body">
                         <h3>Pick a new time</h3>
                         <p class="manage-sub">Same service, with @booking.StaffMember?.Name. Times are in @business.TimeZoneId.Split('/')[^1].Replace('_', ' ') time.</p>
-                        <TimePicker Business="business" ServiceId="booking.ServiceId" StaffId="booking.StaffMemberId"
+                        <SlotPicker Business="business" ServiceId="booking.ServiceId" StaffId="booking.StaffMemberId"
                                     IgnoreBookingId="booking.Id" Selected="newTime" OnPick="s => newTime = s.StartUtc"
                                     OnSelectedTaken="() => newTime = null" />
                         <div class="form-foot spaced">

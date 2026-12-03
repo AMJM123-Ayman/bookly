@@ -59,6 +59,11 @@
                     <ValidationMessage For="() => form.Slug" />
                 </div>
                 <div class="field">
+                    <label for="s-cover">Cover photo</label>
+                    <InputText id="s-cover" @bind-Value="form.CoverUrl" placeholder="https://… link to a wide photo of your place" />
+                    <span class="hint">Shown across the top of your booking page.</span>
+                </div>
+                <div class="field">
                     <span class="label">Brand colour</span>
                     <div class="swatches">
                         @foreach (var color in Palette)
@@ -159,6 +164,7 @@
             Phone = Business.Phone,
             Slug = Business.Slug,
             Accent = Business.AccentColor,
+            CoverUrl = Business.CoverUrl,
             TimeZoneId = Business.TimeZoneId,
             Currency = Business.Currency,
             MinNoticeMinutes = Business.MinNoticeMinutes,
@@ -187,6 +193,7 @@
             business.Rename(form.Name);
             business.ChangeSlug(slug);
             business.SetAccent(form.Accent);
+            business.SetCover(form.CoverUrl);
             business.ChangeTimeZone(form.TimeZoneId);
             business.SetCurrency(form.Currency);
             business.Tagline = Blank(form.Tagline);
@@ -228,6 +235,8 @@
         [RegularExpression("^[a-zA-Z0-9][a-zA-Z0-9-]{1,38}[a-zA-Z0-9]$", ErrorMessage = "3–40 letters, numbers or dashes, not starting or ending with a dash.")]
         public string Slug { get; set; } = "";
         public string Accent { get; set; } = "#0F766E";
+        [StringLength(500)]
+        public string? CoverUrl { get; set; }
         public string TimeZoneId { get; set; } = "Africa/Cairo";
         public string Currency { get; set; } = "EGP";
         public int MinNoticeMinutes { get; set; }
