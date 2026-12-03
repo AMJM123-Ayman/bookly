@@ -15,19 +15,23 @@ Booking systems are one of the most common requests I see from small businesses.
 ## What it does
 
 **For customers** (`/b/{business}`)
-- Pick a service, a person (or "anyone available"), a day and a time. No account needed.
+- Pick a service, a person (or "anyone available"), then a day from a month view that only lights up days with free times. No account needed.
 - Get a confirmation email with a calendar invite, and a reminder the day before.
 - Change or cancel from a private link in the email.
 
 **For the business** (`/app`)
-- Day and week calendar, one column and one colour per staff member. Drag a booking to move it. New bookings appear live.
+- Day and week calendar, one column per staff member with their photo and colour. Click a booking for details, drag it to move it. New bookings appear live.
 - Bookings list with search and filters. Mark visits completed or no-show.
 - Services (length, price, clean-up time), staff (who does what, weekly hours, breaks, time off).
-- Settings: booking link, brand colour, time zone, minimum notice, how far ahead people can book.
+- Settings: booking link, cover photo, brand colour, time zone, minimum notice, how far ahead people can book.
 
 | Booking page | Overview |
 |---|---|
 | ![Public booking page](docs/booking-page.png) | ![Overview](docs/overview.png) |
+
+| Week view | On a phone |
+|---|---|
+| ![Week view](docs/week.png) | <img src="docs/booking-phone.png" alt="Booking page on a phone" width="260" /> |
 
 ## The interesting parts
 
@@ -111,7 +115,7 @@ tests/
 dotnet test
 ```
 
-48 tests. Integration tests run the real app against a throwaway SQLite file with a fake clock, so time-based rules (reminders, "can't cancel after it started") are tested without waiting.
+49 tests. Integration tests run the real app against a throwaway SQLite file with a fake clock, so time-based rules (reminders, "can't cancel after it started") are tested without waiting.
 
 ## Not done yet
 
