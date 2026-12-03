@@ -440,7 +440,7 @@ table.list tr.inactive td { color: var(--subtle); }
 .showcase .shot { border-radius: var(--r-xl); overflow: hidden; border: 1px solid var(--line); box-shadow: 0 30px 60px -30px rgb(22 22 26 / .35); background: var(--soft); }
 .showcase .shot img { width: 100%; height: 100%; object-fit: cover; object-position: left top; }
 .showcase .side-photo { position: relative; border-radius: var(--r-xl); overflow: hidden; min-height: 420px; }
-.showcase .side-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.showcase .side-photo > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .showcase .side-photo::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 40%, rgb(0 0 0 / .55)); }
 .showcase .ping { position: absolute; left: 16px; right: 16px; bottom: 16px; z-index: 1; display: flex; gap: 10px; align-items: center; padding: 12px; border-radius: var(--r-md); background: rgb(255 255 255 / .94); backdrop-filter: blur(8px); font-size: 13px; box-shadow: 0 10px 30px -10px rgb(0 0 0 / .4); animation: ping-in 600ms var(--ease-emphasis) 700ms both; }
 .showcase .ping .avatar { width: 36px; height: 36px; }
