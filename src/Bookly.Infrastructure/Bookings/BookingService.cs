@@ -58,7 +58,9 @@ public sealed class BookingService(
             if (attempt > 0 && await AlreadyBookedAsync(db, request.IdempotencyKey, ct) is { } retried) return retried;
 
             var (slots, staff) = await FindAsync(db, business, service, request.StaffId, day, null, tracking: true, ct);
-            if (!slots.Any(s => s.StartUtc == request.StartUtc)) return new SlotTaken();
+            if (!slots.Any(s => s.StartUtc == request.StartUtc))
+                // A retry of the same request may have taken this slot a moment ago: give back its booking.
+                return await AlreadyBookedAsync(db, request.IdempotencyKey, ct) ?? (BookResult)new SlotTaken();
 
             var chosen = staff[slots.First(s => s.StartUtc == request.StartUtc).StaffId];
             var now = Now;
@@ -83,7 +85,7 @@ public sealed class BookingService(
             events.Publish(new(business.Id, booking.Id, booking.StartUtc, BookingChange.Created));
             return new Booked(booking, tokens.For(booking.Id));
         }
-        return new SlotTaken();
+        return await AlreadyBookedAsync(db, request.IdempotencyKey, ct) ?? (BookResult)new SlotTaken();
     }
 
     public async Task<BookResult> RescheduleAsync(BooklyDb db, Business business, Guid bookingId, DateTimeOffset startUtc,
