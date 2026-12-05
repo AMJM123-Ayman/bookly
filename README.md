@@ -4,7 +4,7 @@ Online booking for small businesses: clinics, salons, studios. Each business get
 
 Built with .NET 11, ASP.NET Core and Blazor, end to end in C#.
 
-**Live demo:** [bookly-ayman.runasp.net](http://bookly-ayman.runasp.net) (free hosting, so the first load can take a few seconds; demo data resets when the server restarts)
+**Live demo:** [bookly-ayman.runasp.net](https://bookly-ayman.runasp.net) (free hosting, so the first load can take a few seconds; demo data resets when the server restarts)
 
 ![Calendar, day view](docs/calendar.png)
 
@@ -35,7 +35,7 @@ Booking systems are one of the most common requests I see from small businesses.
 
 ## The interesting parts
 
-**No double booking.** Every staff member has a `ScheduleVersion` column used as an EF Core concurrency token. Saving a booking also bumps that version, so if two requests race for the same person, one save fails, re-checks the calendar and answers "slot taken". It works the same on SQLite and PostgreSQL. `Parallel_bookings_for_the_same_slot_only_one_wins` fires 8 requests at once and expects exactly one booking.
+**No double booking.** Every staff member has a `ScheduleVersion` column used as an EF Core concurrency token. Saving a booking also bumps that version, so if two requests race for the same person, one save fails, re-checks the calendar and answers "slot taken". The tests run on SQLite; the PostgreSQL provider uses the same concurrency token but has no automated test yet. `Parallel_bookings_for_the_same_slot_only_one_wins` fires 8 requests at once and expects exactly one booking.
 
 **Time zones.** Opening hours are wall-clock times in the business's zone (09:00 means 09:00 in Cairo, whatever the offset that day). Bookings are stored in UTC. On the day clocks go forward the missing hour isn't offered, and on the day they go back the repeated hour is offered once. Both cases have tests (`SlotTests`).
 
